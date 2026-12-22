@@ -1,0 +1,40 @@
+# Sunni's Tea Party
+
+A gentle, picture-only game for young children. It opens on five big picture buttons:
+
+- **Tea party**: drag a teapot or a treat to a friend at the table. Serve everyone and the party starts.
+- **Dress-up**: five roles (princess, doctor, fairy, chef, astronaut) with four outfits each, plus hair, hats, glasses, shoes and skin tones. The chosen look comes along to the tea party.
+- **Bathroom**: scrub away the dirt with bubbles, then put away the duck, toothbrush and towel.
+- **Toy hospital**: bandage the teddy, sew the bunny's ear, and fix the car and the robot.
+- **Puzzles**: three easy puzzles with big pieces that snap into place.
+
+Every room has a home button and a sound on/off button. It works with a mouse or touch, on phones and wide screens.
+
+**No ads and no tracking.** The game makes no network requests beyond loading its own files, stores nothing, and uses no analytics or third-party services.
+
+![Sunni's Tea Party screens](preview.png)
+
+## Run it
+
+You need [Node.js](https://nodejs.org/) 18 or newer.
+
+```sh
+npm install
+npm run dev      # dev server at http://localhost:5173, rebuilds as files change
+```
+
+To make a production build:
+
+```sh
+npm run build    # writes dist/index.html and dist/app.js
+```
+
+`dist/` is a static site: open `dist/index.html` in a browser, or serve the folder with any static file server.
+
+## Project layout
+
+- `src/app.tsx`: the game itself (React + SVG).
+- `src/main.tsx`: mounts the game into `index.html`.
+- `src/grok-canvas.ts`: a small stand-in for the `grok/canvas` module the original Page version imports, so the game runs anywhere.
+- `scripts/build.mjs`: the esbuild bundler used by `dev` and `build`.
+- `preview.png`: screenshot of the game's screens.

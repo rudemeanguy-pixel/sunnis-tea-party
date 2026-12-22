@@ -1,0 +1,20 @@
+{
+  "name": "sunnis-tea-party",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sunni's Tea Party: an ad-free picture game for young children with a tea party, dress-up, a bathroom, a toy hospital and puzzles.",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/build.mjs --serve",
+    "build": "node scripts/build.mjs"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}
