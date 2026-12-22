@@ -12,7 +12,7 @@ type Kind = "tea" | "treat";
 type Animal = "doll" | "bunny" | "kitty" | "unicorn";
 type Part = "skin" | "hair" | "outfit" | "head" | "glasses" | "shoes";
 type Look = Record<Part, number> & { role: number };
-type Screen = "home" | "tea" | "dress" | "bath" | "toys" | "puzzle";
+type Screen = "home" | "tea" | "dress" | "bath" | "toys" | "puzzle" | "garden";
 
 interface Item {
   kind: Kind;
@@ -37,6 +37,8 @@ interface Guest {
   wish: Item | null;
   nextWishAt: number;
   happyUntil: number;
+  sipAt: number;
+  sipFill: number;
 }
 
 interface Drag {
@@ -79,6 +81,8 @@ function makeGuests(): Guest[] {
     treatLeft: 0,
     nextWishAt: 0,
     happyUntil: 0,
+    sipAt: -9,
+    sipFill: 0,
   };
   return [
     { ...base, name: "Doll", animal: "doll", fur: "#F6CBA8", inner: "#F6CBA8", dress: "#FF8FB8", voice: 1.4, wish: ITEMS[0] },
@@ -153,6 +157,21 @@ function Treat({ id }: { id: string }) {
 }
 
 function ItemArt({ item }: { item: Item }) {
+  if (item.id === "corn" || item.id === "tomato")
+    return (
+      <g transform="scale(0.95)">
+        <CropArt crop={item.id} />
+      </g>
+    );
+  if (item.id === "gardentea")
+    return (
+      <g>
+        <Teapot color={item.color} dark={item.dark} />
+        <g transform="translate(0 6) scale(0.42)">
+          <CropArt crop="tea" />
+        </g>
+      </g>
+    );
   return item.kind === "tea" ? <Teapot color={item.color} dark={item.dark} /> : <Treat id={item.id} />;
 }
 
@@ -668,6 +687,95 @@ function RoleIcon({ role }: { role: number }) {
       <circle r={20} fill="#E8F4FD" fillOpacity={0.8} />
       <path d="M -12 -8 Q -6 -16 4 -15" fill="none" stroke="#FFFFFF" strokeWidth={4} strokeLinecap="round" />
       <path d="M -14 20 L -20 26 L 20 26 L 14 20 Z" fill="#B9C6DE" />
+    </g>
+  );
+}
+
+
+// ---- v1.1.0: elbow-bending arm that holds the cup ----
+// Lifted cup centre (guest cell coordinates) and tip angle, chosen so the cup rim meets the mouth.
+const CUP_UP_X = 87;
+const CUP_UP_Y = 99;
+const CUP_TIP = 32;
+
+function cupPoint(lx: number, ly: number, lift: number): { x: number; y: number } {
+  const cx = 55 + (CUP_UP_X - 55) * lift;
+  const cy = 160 + (CUP_UP_Y - 160) * lift;
+  const a = (-CUP_TIP * lift * Math.PI) / 180;
+  const x = lx - 55;
+  const y = ly - 160;
+  return { x: cx + x * Math.cos(a) - y * Math.sin(a), y: cy + x * Math.sin(a) + y * Math.cos(a) };
+}
+
+function dollArmColors(look: Look): { upper: string; fore: string; hand: string } {
+  const skin = SKINS[look.skin];
+  const c = outfitColor(look);
+  const r = look.role;
+  const k = look.outfit;
+  let sleeve: string | null = null;
+  let long = false;
+  if (r === 0) {
+    if (k === 0) sleeve = c;
+    else if (k === 1) sleeve = "#FFFFFF";
+  } else if (r === 1) {
+    if (k === 0) { sleeve = c; long = true; }
+    else if (k === 1) sleeve = c;
+    else if (k === 2) { sleeve = "#F7FBFF"; long = true; }
+    else sleeve = "#F6C6DC";
+  } else if (r === 2) {
+    if (k === 2) sleeve = c;
+  } else if (r === 3) {
+    if (k === 0) { sleeve = c; long = true; }
+    else if (k === 1) sleeve = "#FFF4DC";
+    else if (k === 2) sleeve = "#FFFFFF";
+    else { sleeve = "#FFE3A8"; long = true; }
+  } else {
+    sleeve = k === 3 ? "#FFFFFF" : c;
+    long = true;
+  }
+  if (!sleeve) return { upper: skin, fore: skin, hand: skin };
+  return { upper: sleeve, fore: long ? sleeve : skin, hand: skin };
+}
+
+function SipArm({ lift, hop, sway, upper, fore, hand, name }: { lift: number; hop: number; sway: number; upper: string; fore: string; hand: string; name: string }) {
+  // Shoulder on the cup side of the body, following the body's sway and hop.
+  const sw = (sway * Math.PI) / 180;
+  const bx = -27;
+  const by = 33;
+  const sx = 100 + bx * Math.cos(sw) - by * Math.sin(sw);
+  const sy = 68 + hop + bx * Math.sin(sw) + by * Math.cos(sw);
+  // Hand grips the cup handle.
+  const h = cupPoint(84, 160, lift);
+  const hx = h.x;
+  const hy = h.y;
+  const l1 = 40;
+  const l2 = 40;
+  let dx = hx - sx;
+  let dy = hy - sy;
+  const raw = Math.hypot(dx, dy) || 1;
+  const d = Math.min(Math.max(raw, Math.abs(l1 - l2) + 1), l1 + l2 - 1);
+  const ux = dx / raw;
+  const uy = dy / raw;
+  const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
+  const hh = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+  // Two possible elbows; pick the one further out to the left, away from the body.
+  const e1 = { x: sx + a * ux - hh * uy, y: sy + a * uy + hh * ux };
+  const e2 = { x: sx + a * ux + hh * uy, y: sy + a * uy - hh * ux };
+  const e = e1.y >= e2.y ? e1 : e2;
+  const upperPath = `M ${sx} ${sy} L ${e.x} ${e.y}`;
+  const forePath = `M ${e.x} ${e.y} L ${hx} ${hy}`;
+  const bend = Math.round((Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + l2 * l2 - d * d) / (2 * l1 * l2)))) * 180) / Math.PI);
+  return (
+    <g data-arm={name} data-elbow-angle={bend} data-lift={lift.toFixed(2)} pointerEvents="none" strokeLinecap="round" strokeLinejoin="round">
+      <path d={upperPath} fill="none" stroke={INK} strokeWidth={15} />
+      <path d={forePath} fill="none" stroke={INK} strokeWidth={14} />
+      <circle cx={e.x} cy={e.y} r={7.5} fill={INK} />
+      <path d={upperPath} fill="none" stroke={upper} strokeWidth={10.5} />
+      <path d={forePath} fill="none" stroke={fore} strokeWidth={9.5} />
+      <circle cx={e.x} cy={e.y} r={5.2} fill={fore} />
+      <circle cx={sx} cy={sy} r={6.5} fill={upper} stroke={INK} strokeWidth={2.2} />
+      <circle cx={hx} cy={hy} r={7.5} fill={hand} stroke={INK} strokeWidth={2.4} />
+      <path d={`M ${hx - 2} ${hy - 6} Q ${hx + 5} ${hy - 8} ${hx + 6} ${hy - 2}`} fill="none" stroke={INK} strokeWidth={2} />
     </g>
   );
 }
@@ -1411,12 +1519,335 @@ function PuzzleArt({ which }: { which: number }) {
   );
 }
 
+
+// ======================= v1.1.0: sipping and the garden =======================
+
+type Crop = "tea" | "corn" | "tomato";
+const CROPS: Crop[] = ["tea", "corn", "tomato"];
+type PlotStage = "grass" | "dug" | "seed" | "growing" | "ripe";
+
+interface Plot {
+  stage: PlotStage;
+  crop: Crop | null;
+  plantedAt: number;
+  wateredAt: number;
+  wetUntil: number;
+  ripeAt: number;
+  dugAt: number;
+}
+
+interface GardenFx {
+  kind: "drop" | "dirt" | "spark";
+  x: number;
+  y: number;
+  born: number;
+}
+
+interface Garden {
+  plots: Plot[];
+  basket: Record<Crop, number>;
+  fx: GardenFx[];
+  hintAt: number;
+  flyCrop: Crop | null;
+  flyFrom: { x: number; y: number };
+  flyAt: number;
+}
+
+const GARDEN_TEA: Item = { kind: "tea", id: "gardentea", say: "garden tea", color: "#A8D98A", dark: "#5FA85A" };
+const CROP_SNACKS: Record<Crop, Item> = {
+  tea: GARDEN_TEA,
+  corn: { kind: "treat", id: "corn", say: "corn on the cob", color: "#FFD34D", dark: "#5FB35A" },
+  tomato: { kind: "treat", id: "tomato", say: "a tomato", color: "#F4505E", dark: "#4FAF62" },
+};
+const CROP_SAY: Record<Crop, string> = { tea: "tea leaves", corn: "corn", tomato: "tomatoes" };
+
+const GROW_SPROUT = 1.6;
+const GROW_RIPE = 5.2;
+const SIP_LEN = 3.0;
+
+function makeGarden(): Garden {
+  return {
+    plots: [0, 1, 2].map(() => ({ stage: "grass" as PlotStage, crop: null, plantedAt: -9, wateredAt: -9, wetUntil: -9, ripeAt: -9, dugAt: -9 })),
+    basket: { tea: 0, corn: 0, tomato: 0 },
+    fx: [],
+    hintAt: -9,
+    flyCrop: null,
+    flyFrom: { x: 0, y: 0 },
+    flyAt: -9,
+  };
+}
+
+function growthOf(p: Plot, t: number): number {
+  if (p.stage === "ripe") return 1;
+  if (p.stage !== "growing") return 0;
+  return Math.max(0, Math.min(1, (t - p.wateredAt) / GROW_RIPE));
+}
+
+function plotPos(wide: boolean): { x: number; y: number }[] {
+  return wide ? [0, 1, 2].map((i) => ({ x: 125 + i * 195, y: 160 })) : [0, 1, 2].map((i) => ({ x: 78 + i * 122, y: 292 }));
+}
+
+function gardenToolPos(wide: boolean): Record<string, { x: number; y: number }> {
+  if (wide)
+    return {
+      shovel: { x: 80, y: 330 },
+      seed_tea: { x: 205, y: 330 },
+      seed_corn: { x: 320, y: 330 },
+      seed_tomato: { x: 435, y: 330 },
+      can: { x: 555, y: 330 },
+      basket: { x: 705, y: 326 },
+    };
+  return {
+    shovel: { x: 70, y: 458 },
+    seed_tea: { x: 200, y: 458 },
+    seed_corn: { x: 330, y: 458 },
+    seed_tomato: { x: 70, y: 572 },
+    can: { x: 200, y: 572 },
+    basket: { x: 330, y: 568 },
+  };
+}
+
+// Tea party shelf: the usual 7 items, plus harvested garden tea, corn and tomatoes.
+function teaShelf(wide: boolean, basket: Record<Crop, number>): { item: Item; x: number; y: number; s: number }[] {
+  const teas = ITEMS.filter((it) => it.kind === "tea");
+  const treats = ITEMS.filter((it) => it.kind === "treat");
+  if (basket.tea > 0) teas.push(GARDEN_TEA);
+  for (const c of ["corn", "tomato"] as Crop[]) if (basket[c] > 0) treats.push(CROP_SNACKS[c]);
+  const out: { item: Item; x: number; y: number; s: number }[] = [];
+  if (wide) {
+    const all = [...teas, ...treats];
+    if (all.length === 7) {
+      all.forEach((item, i) => out.push({ item, x: i < 3 ? 80 + i * 125 : 455 + (i - 3) * 95, y: 330, s: 1 }));
+      return out;
+    }
+    const left = 82;
+    const right = 724;
+    const step = (right - left) / (all.length - 1);
+    const s = Math.min(1, step / 86);
+    all.forEach((item, i) => out.push({ item, x: left + i * step, y: 330, s }));
+    return out;
+  }
+  if (teas.length === 3 && treats.length === 4) {
+    teas.forEach((item, i) => out.push({ item, x: 75 + i * 125, y: 510, s: 1 }));
+    treats.forEach((item, i) => out.push({ item, x: 55 + i * 97, y: 598, s: 1 }));
+    return out;
+  }
+  const row = (list: Item[], y: number, gap: number, s: number) =>
+    list.forEach((item, i) => out.push({ item, x: 200 + (i - (list.length - 1) / 2) * gap, y, s }));
+  row(teas, 510, teas.length > 3 ? 94 : 125, teas.length > 3 ? 0.9 : 1);
+  row(treats, 598, treats.length > 4 ? 68 : 97, treats.length > 4 ? 0.86 : 1);
+  return out;
+}
+
+function ease(p: number): number {
+  const q = Math.max(0, Math.min(1, p));
+  return q * q * (3 - 2 * q);
+}
+
+function ShovelArt() {
+  return (
+    <g stroke={INK} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round">
+      <path d="M 0 -6 L 0 -30" strokeWidth={6} stroke="#C98A4B" />
+      <path d="M -9 -40 Q 0 -46 9 -40 L 9 -30 L -9 -30 Z" fill="#C98A4B" />
+      <path d="M -15 -6 L 15 -6 L 13 16 Q 0 34 -13 16 Z" fill="#A9B4C2" />
+      <path d="M 0 -4 L 0 22" stroke="#7E8A99" strokeWidth={2} />
+    </g>
+  );
+}
+
+function WateringCanArt() {
+  return (
+    <g stroke={INK} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round">
+      <path d="M -6 -16 Q 6 -34 20 -16" fill="none" strokeWidth={3} />
+      <path d="M -20 -4 L -38 -18 L -44 -14 L -24 6 Z" fill="#7CCBF2" />
+      <ellipse cx={-43} cy={-16} rx={6} ry={4} fill="#BFE6FA" transform="rotate(-35 -43 -16)" />
+      <path d="M 20 -8 Q 36 -6 30 12" fill="none" strokeWidth={3} />
+      <path d="M -22 -16 L 22 -16 L 20 22 Q 0 27 -20 22 Z" fill="#7CCBF2" />
+      <path d="M -22 -16 L 22 -16" strokeWidth={3} />
+      <path d="M 0 12 C -8 5 -5 -2 0 2 C 5 -2 8 5 0 12 Z" fill="#FFFFFF" stroke="none" />
+    </g>
+  );
+}
+
+function SeedPacketArt({ crop }: { crop: Crop }) {
+  const bg = crop === "tea" ? "#DDF3D0" : crop === "corn" ? "#FFF1B8" : "#FFD9D9";
+  return (
+    <g stroke={INK} strokeWidth={2.5} strokeLinejoin="round">
+      <path d="M -20 -28 L 20 -28 L 20 28 L -20 28 Z" fill={bg} />
+      <path d="M -20 -20 L 20 -20" />
+      <g transform="translate(0 5) scale(0.62)" stroke={INK} strokeWidth={3.5}>
+        <CropArt crop={crop} />
+      </g>
+    </g>
+  );
+}
+
+function CropArt({ crop }: { crop: Crop }) {
+  if (crop === "corn")
+    return (
+      <g stroke={INK} strokeWidth={2.5} strokeLinejoin="round">
+        <path d="M -8 26 Q -22 8 -14 -22 Q -10 0 -4 22 Z" fill="#6BBF59" />
+        <path d="M 8 26 Q 22 8 14 -22 Q 10 0 4 22 Z" fill="#6BBF59" />
+        <path d="M 0 -28 C 11 -28 12 -4 9 14 Q 0 28 -9 14 C -12 -4 -11 -28 0 -28 Z" fill="#FFD34D" />
+        <g stroke="#D99416" strokeWidth={1.6}>
+          <path d="M -8 -14 L 8 -14 M -9 -4 L 9 -4 M -8 6 L 8 6 M -6 15 L 6 15" />
+          <path d="M -3 -22 L -3 20 M 3 -22 L 3 20" />
+        </g>
+      </g>
+    );
+  if (crop === "tomato")
+    return (
+      <g stroke={INK} strokeWidth={2.5} strokeLinejoin="round">
+        <circle cx={0} cy={4} r={22} fill="#F4505E" />
+        <path d="M 0 -14 L -12 -24 L -3 -18 L 0 -28 L 3 -18 L 12 -24 L 4 -14 Z" fill="#4FAF62" />
+        <ellipse cx={-8} cy={-2} rx={4} ry={6} fill="#FF8A8A" stroke="none" transform="rotate(25 -8 -2)" />
+      </g>
+    );
+  return (
+    <g stroke={INK} strokeWidth={2.5} strokeLinejoin="round">
+      <path d="M 0 28 Q -2 6 0 -14" fill="none" stroke="#4F8F3E" strokeWidth={3} />
+      <path d="M 0 4 C -20 4 -28 -10 -24 -22 C -10 -22 -2 -12 0 4 Z" fill="#6BBF59" />
+      <path d="M 0 -4 C 20 -6 28 -20 24 -30 C 10 -30 2 -20 0 -4 Z" fill="#7BCB62" />
+      <path d="M 0 -14 C -12 -20 -12 -34 0 -42 C 12 -34 12 -20 0 -14 Z" fill="#8FD36F" />
+    </g>
+  );
+}
+
+function BasketArt({ basket, s }: { basket: Record<Crop, number>; s?: number }) {
+  const items: Crop[] = [];
+  for (const c of CROPS) for (let k = 0; k < Math.min(2, basket[c]); k++) items.push(c);
+  const shown = items.slice(-5);
+  return (
+    <g stroke={INK} strokeWidth={2.5} strokeLinejoin="round" transform={s ? "scale(" + s + ")" : undefined}>
+      {shown.map((c, i) => (
+        <g key={i} transform={"translate(" + ((i - (shown.length - 1) / 2) * 15) + " " + (-14 - (i % 2) * 6) + ") scale(0.5)"}>
+          <CropArt crop={c} />
+        </g>
+      ))}
+      <path d="M -30 -8 Q 0 -50 30 -8" fill="none" strokeWidth={4} stroke="#B9803F" />
+      <path d="M -36 -8 L 36 -8 L 28 26 Q 0 32 -28 26 Z" fill="#D9A05B" />
+      <g stroke="#B9803F" strokeWidth={2}>
+        <path d="M -32 3 L 32 3 M -30 14 L 30 14" />
+        <path d="M -18 -6 L -15 27 M 0 -6 L 0 29 M 18 -6 L 15 27" />
+      </g>
+    </g>
+  );
+}
+
+function GardenGateIcon() {
+  return (
+    <g stroke={INK} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round">
+      <circle cx={20} cy={-22} r={8} fill="#FFD34D" stroke="none" />
+      <path d="M -26 20 L 26 20" stroke="#6BBF59" strokeWidth={5} />
+      <path d="M -18 20 L -18 -14 M 18 20 L 18 -14" strokeWidth={5} stroke="#C98A4B" />
+      <path d="M -18 -4 L 18 -4 M -18 9 L 18 9" stroke="#C98A4B" strokeWidth={4} />
+      <path d="M 0 20 Q -2 8 0 0" fill="none" stroke="#4F8F3E" strokeWidth={3} />
+      <path d="M 0 8 C -10 8 -13 0 -11 -6 C -4 -6 0 0 0 8 Z" fill="#6BBF59" />
+      <path d="M 0 3 C 10 2 13 -6 11 -11 C 4 -11 0 -5 0 3 Z" fill="#7BCB62" />
+    </g>
+  );
+}
+
+// A plant at growth g (0 = just planted seed, 1 = ripe), drawn with its base at (0, 0).
+function PlantArt({ crop, stage, g, t, wet }: { crop: Crop | null; stage: PlotStage; g: number; t: number; wet: boolean }) {
+  if (stage === "seed" || (stage === "growing" && g < 0.12)) {
+    return (
+      <g stroke={INK} strokeWidth={2} strokeLinejoin="round">
+        <ellipse cx={-7} cy={-3} rx={5} ry={3.5} fill="#C9A06A" transform="rotate(-20 -7 -3)" />
+        <ellipse cx={6} cy={-4} rx={5} ry={3.5} fill="#C9A06A" transform="rotate(15 6 -4)" />
+        <ellipse cx={0} cy={-8} rx={5} ry={3.5} fill="#D9B27A" />
+        {stage === "growing" && <path d="M 0 -9 Q -2 -16 3 -20" fill="none" stroke="#5FA85A" strokeWidth={3} />}
+      </g>
+    );
+  }
+  if (!crop) return null;
+  const sway = Math.sin(t * 2.2) * 2;
+  if (g < 0.45) {
+    const k = 0.35 + ((g - 0.12) / 0.33) * 0.3;
+    return (
+      <g transform={"rotate(" + sway + ") scale(" + k + ")"} stroke={INK} strokeWidth={3} strokeLinejoin="round">
+        <path d="M 0 0 Q -1 -20 0 -34" fill="none" stroke="#4F8F3E" strokeWidth={4} />
+        <path d="M 0 -22 C -18 -22 -26 -34 -22 -44 C -8 -44 -2 -34 0 -22 Z" fill="#7BCB62" />
+        <path d="M 0 -26 C 18 -28 26 -40 22 -50 C 8 -50 2 -40 0 -26 Z" fill="#8FD36F" />
+      </g>
+    );
+  }
+  const k = g < 1 ? 0.68 + ((g - 0.45) / 0.55) * 0.32 : 1;
+  const ripe = stage === "ripe";
+  return (
+    <g transform={"rotate(" + sway + ") scale(" + k + ")"} stroke={INK} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round">
+      {crop === "tea" && (
+        <g>
+          <path d="M -4 0 L -3 -30 L 3 -30 L 4 0 Z" fill="#8A6239" />
+          <path d="M -36 -2 Q -44 -26 -30 -40 Q -24 -50 -10 -48 Q 0 -60 12 -48 Q 28 -50 32 -38 Q 44 -24 36 -2 Q 0 6 -36 -2 Z" fill="#5FB35A" />
+          <g fill="#7BCB62" stroke={INK} strokeWidth={1.8}>
+            <path d="M -22 -14 C -32 -16 -34 -28 -26 -32 C -18 -30 -16 -20 -22 -14 Z" />
+            <path d="M 20 -12 C 30 -14 33 -26 25 -30 C 17 -28 15 -18 20 -12 Z" />
+            <path d="M -8 -30 C -16 -36 -12 -48 -4 -48 C 0 -42 -2 -34 -8 -30 Z" />
+            <path d="M 10 -32 C 18 -38 16 -50 8 -50 C 4 -44 5 -36 10 -32 Z" />
+            <path d="M -2 -12 C -8 -20 0 -28 6 -22 C 8 -16 3 -10 -2 -12 Z" />
+          </g>
+          {ripe && (
+            <g fill="#C8F0A0" stroke={INK} strokeWidth={1.8}>
+              <ellipse cx={-20} cy={-34} rx={4} ry={7} transform="rotate(-30 -20 -34)" />
+              <ellipse cx={18} cy={-36} rx={4} ry={7} transform="rotate(30 18 -36)" />
+              <ellipse cx={0} cy={-48} rx={4} ry={7} />
+              <ellipse cx={-6} cy={-16} rx={4} ry={7} transform="rotate(20 -6 -16)" />
+              <ellipse cx={22} cy={-12} rx={4} ry={7} transform="rotate(-20 22 -12)" />
+            </g>
+          )}
+        </g>
+      )}
+      {crop === "corn" && (
+        <g>
+          <path d="M 0 0 L 0 -92" stroke="#4F8F3E" strokeWidth={6} />
+          <path d="M 0 -30 Q -34 -34 -40 -62 Q -16 -56 0 -40 Z" fill="#6BBF59" />
+          <path d="M 0 -44 Q 34 -50 42 -78 Q 16 -70 0 -54 Z" fill="#6BBF59" />
+          <path d="M 0 -70 Q -20 -84 -16 -100 Q -4 -90 0 -78 Z" fill="#7BCB62" />
+          {g > 0.7 && (
+            <g transform="translate(13 -40) rotate(18)">
+              <path d="M 0 18 C 9 18 10 -4 7 -16 Q 0 -24 -7 -16 C -10 -4 -9 18 0 18 Z" fill="#FFD34D" />
+              <path d="M -7 16 Q -12 0 -6 -14 L 0 18 Z" fill="#6BBF59" />
+              <path d="M 0 -22 L -3 -32 M 0 -22 L 3 -32 M 0 -22 L 0 -34" stroke="#E8D48A" strokeWidth={1.8} />
+            </g>
+          )}
+        </g>
+      )}
+      {crop === "tomato" && (
+        <g>
+          <path d="M 0 0 L 0 -30 M 0 -22 L -22 -40 M 0 -22 L 22 -40 M 0 -30 L 0 -58" stroke="#4F8F3E" strokeWidth={4} fill="none" />
+          <path d="M -30 -34 Q -44 -44 -34 -56 Q -22 -50 -30 -34 Z M 30 -34 Q 44 -44 34 -56 Q 22 -50 30 -34 Z" fill="#6BBF59" />
+          <path d="M -12 -56 Q 0 -70 12 -56 Q 0 -48 -12 -56 Z" fill="#7BCB62" />
+          {g > 0.7 && (
+            <g>
+              <circle cx={-20} cy={-26} r={11} fill={ripe ? "#F4505E" : "#9CCC65"} />
+              <circle cx={19} cy={-24} r={11} fill={ripe ? "#F4505E" : "#9CCC65"} />
+              <circle cx={0} cy={-14} r={12} fill={ripe ? "#F4505E" : "#A5D06A"} />
+            </g>
+          )}
+        </g>
+      )}
+      {ripe && (
+        <g fill="#FFE27A" stroke="none" opacity={0.6 + 0.4 * Math.sin(t * 5)}>
+          <path d={SPARK} transform="translate(-40 -60) scale(0.6)" />
+          <path d={SPARK} transform="translate(40 -70) scale(0.5)" />
+        </g>
+      )}
+      {wet && null}
+    </g>
+  );
+}
+
 export default function App() {
   const theme = useGrokTheme();
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [wide, setWide] = useState<boolean>(typeof window !== "undefined" && window.innerWidth >= 640);
   const [muted, setMuted] = useState<boolean>(false);
-  const [screen, setScreen] = useState<Screen>("home");
+  const [screen, setScreenState] = useState<Screen>("home");
+  const setScreen = (v: Screen) => {
+    screenRef.current = v;
+    setScreenState(v);
+  };
   const [part, setPart] = useState<Part>("outfit");
   const [look, setLook] = useState<Look>(START_LOOK);
   const twirlAt = useRef<number>(-9);
@@ -1425,6 +1856,8 @@ export default function App() {
   const toys = useRef<ToyWorld | null>(null);
   const puzzle = useRef<PuzzleWorld | null>(null);
   const puzzleNext = useRef<number>(0);
+  const garden = useRef<Garden>(makeGarden());
+  const screenRef = useRef<Screen>("home");
   const wideNow = useRef<boolean>(typeof window !== "undefined" && window.innerWidth >= 640);
   const [, setTick] = useState<number>(0);
 
@@ -1571,6 +2004,7 @@ export default function App() {
         wideNow.current = w;
         bath.current = null;
         toys.current = null;
+        gcarry.current = null;
         puzzle.current = null;
       }
       setWide(w);
@@ -1595,6 +2029,7 @@ export default function App() {
           if (g.fill >= 1) {
             g.drinking = true;
             thank(g, d.item);
+            startSip(g, 1.0);
             if (d.auto) drag.current = null;
           }
         } else if (d.auto) {
@@ -1602,7 +2037,35 @@ export default function App() {
         }
       }
 
+      const gd = garden.current;
+      for (const p of gd.plots) {
+        if (p.stage === "growing" && t - p.wateredAt >= GROW_RIPE) {
+          p.stage = "ripe";
+          p.ripeAt = t;
+          sparkleSound();
+          say("It's ready to pick!", 1.5);
+        }
+      }
+      gd.fx = gd.fx.filter((f) => t - f.born < 1.4);
+
       for (const g of guests.current) {
+        if (g.sipAt > -1) {
+          const e = t - g.sipAt;
+          if (e >= 1.3 && e < 2.2) g.fill = g.sipFill * (1 - (e - 1.3) / 0.9);
+          if (e >= 2.2) {
+            g.fill = 0;
+            g.tea = null;
+            g.drinking = false;
+          }
+          if (e >= SIP_LEN) {
+            g.sipAt = -9;
+            g.happyUntil = t + 2.2;
+            note(880, 0, 0.16, 0.16, 1175);
+            note(1175, 0.14, 0.22, 0.16);
+            if (screenRef.current === "tea") say(["Mmm, yummy tea!", "Sip, sip! Yummy!", "Ahh, good tea!"][Math.floor(Math.random() * 3)], g.voice);
+          }
+          continue;
+        }
         if (g.drinking && t > g.happyUntil - 1.6) {
           g.fill = Math.max(0, g.fill - dt / 2.4);
           if (g.fill === 0) {
@@ -1687,6 +2150,13 @@ export default function App() {
 
   const tickle = (g: Guest) => {
     startSound();
+    if (g.sipAt > -1 && time.current >= g.sipAt) return;
+    if (g.fill > 0.05) {
+      // Tap a friend with tea in the cup: they pick it up and sip.
+      startSip(g, 0);
+      note(620, 0, 0.12, 0.14, 820);
+      return;
+    }
     g.happyUntil = time.current + 1.4;
     for (let i = 0; i < 4; i++) note(480 * g.voice + i * 25, i * 0.1, 0.09, 0.14, 640 * g.voice);
     if (g.wish) say(`May I have ${g.wish.say}, please?`, g.voice);
@@ -1719,6 +2189,169 @@ export default function App() {
     [659, 784, 988].forEach((f, i) => note(f, i * 0.08, 0.22, 0.18));
   };
 
+  const startSip = (g: Guest, delay: number) => {
+    if (g.fill <= 0.05) return;
+    if (g.sipAt > -1 && time.current >= g.sipAt) return;
+    g.sipAt = time.current + delay;
+    g.sipFill = g.fill;
+  };
+
+  // ---------- garden ----------
+  const gcarry = useRef<Carry | null>(null);
+
+  const plotHint = (gd: Garden, p: Plot) => {
+    gd.hintAt = time.current;
+    note(420, 0, 0.12, 0.12, 360);
+    if (p.stage === "grass") say("Dig with the shovel!", 1.5);
+    else if (p.stage === "dug") say("Plant some seeds!", 1.5);
+    else if (p.stage === "seed") say("Water it with the watering can!", 1.5);
+    else if (p.stage === "growing") {
+      if (time.current > p.wetUntil) say("It needs a drink of water!", 1.5);
+      else say("It's growing!", 1.5);
+    }
+  };
+
+  const puff = (gd: Garden, x: number, y: number, kind: "drop" | "dirt" | "spark", n: number) => {
+    for (let i = 0; i < n; i++) gd.fx.push({ kind, x: x + (Math.random() - 0.5) * 60, y: y + (Math.random() - 0.5) * 20, born: time.current + Math.random() * 0.2 });
+  };
+
+  const applyTool = (tool: string, i: number) => {
+    const gd = garden.current;
+    const p = gd.plots[i];
+    const pos = plotPos(wide)[i];
+    if (tool === "shovel") {
+      if (p.stage === "grass") {
+        p.stage = "dug";
+        p.dugAt = time.current;
+        puff(gd, pos.x, pos.y - 6, "dirt", 7);
+        note(180, 0, 0.14, 0.2, 120);
+        note(200, 0.18, 0.14, 0.18, 130);
+        say("Dig, dig, dig!", 1.5);
+      } else plotHint(gd, p);
+      return;
+    }
+    if (tool.startsWith("seed_")) {
+      const crop = tool.slice(5) as Crop;
+      if (p.stage === "dug") {
+        p.stage = "seed";
+        p.crop = crop;
+        p.plantedAt = time.current;
+        puff(gd, pos.x, pos.y - 6, "dirt", 4);
+        note(700, 0, 0.1, 0.14, 900);
+        say("Plant the " + (crop === "tea" ? "tea" : crop) + "!", 1.5);
+      } else plotHint(gd, p);
+      return;
+    }
+    if (tool === "can") {
+      if (p.stage === "seed") {
+        p.stage = "growing";
+        p.wateredAt = time.current;
+        p.wetUntil = time.current + 2.5;
+        puff(gd, pos.x, pos.y - 30, "drop", 8);
+        say("Water the " + (p.crop === "tea" ? "tea" : p.crop) + "!", 1.5);
+      } else if (p.stage === "growing") {
+        p.wetUntil = time.current + 2.5;
+        puff(gd, pos.x, pos.y - 30, "drop", 8);
+        say("Glug, glug!", 1.5);
+      } else plotHint(gd, p);
+      return;
+    }
+    if (tool === "basket" || tool === "pick") {
+      if (p.stage === "ripe" && p.crop) {
+        const crop = p.crop;
+        gd.basket[crop] += 1;
+        p.stage = "dug";
+        p.crop = null;
+        p.dugAt = time.current;
+        gd.flyCrop = crop;
+        gd.flyFrom = { x: pos.x, y: pos.y - 40 };
+        gd.flyAt = time.current;
+        sparkleSound();
+        say("Yay! " + CROP_SAY[crop].charAt(0).toUpperCase() + CROP_SAY[crop].slice(1) + " for the tea party!", 1.5);
+      } else plotHint(gd, p);
+    }
+  };
+
+  const plotAt = (x: number, y: number): number => {
+    const pos = plotPos(wide);
+    const rx = wide ? 92 : 60;
+    for (let i = 0; i < 3; i++) if (Math.abs(x - pos[i].x) < rx && y > pos[i].y - (wide ? 120 : 110) && y < pos[i].y + 50) return i;
+    return -1;
+  };
+
+  const gardenDown = (e: PointerEvent<SVGSVGElement>) => {
+    startSound();
+    const q = scenePoint(e);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    const tools = gardenToolPos(wide);
+    for (const id of Object.keys(tools)) {
+      const tp = tools[id];
+      const rr = id === "basket" ? 62 : 56;
+      if (Math.hypot(q.x - tp.x, q.y - tp.y) < rr) {
+        gcarry.current = { kind: id, id: 0, x: q.x, y: q.y, startX: q.x, startY: q.y, moved: false, ox: 0, oy: 0 };
+        note(520, 0, 0.1, 0.15, 760);
+        return;
+      }
+    }
+    const i = plotAt(q.x, q.y);
+    if (i >= 0) {
+      const p = garden.current.plots[i];
+      if (p.stage === "ripe") applyTool("pick", i);
+      else plotHint(garden.current, p);
+    }
+  };
+
+  const gardenMove = (e: PointerEvent<SVGSVGElement>) => {
+    const c = gcarry.current;
+    if (!c) return;
+    const q = scenePoint(e);
+    c.x = q.x;
+    c.y = q.y;
+    if (Math.hypot(q.x - c.startX, q.y - c.startY) > 10) c.moved = true;
+  };
+
+  const gardenUp = () => {
+    const c = gcarry.current;
+    if (!c) return;
+    gcarry.current = null;
+    const gd = garden.current;
+    if (c.moved) {
+      const i = plotAt(c.x, c.y);
+      if (i >= 0) applyTool(c.kind, i);
+      return;
+    }
+    // A tap on a tool: use it on the plot that needs it next.
+    const plots = gd.plots;
+    const find = (f: (p: Plot) => boolean) => plots.findIndex(f);
+    let i = -1;
+    if (c.kind === "shovel") i = find((p) => p.stage === "grass");
+    else if (c.kind.startsWith("seed_")) i = find((p) => p.stage === "dug");
+    else if (c.kind === "can") {
+      i = find((p) => p.stage === "seed");
+      if (i < 0) i = find((p) => p.stage === "growing");
+    } else if (c.kind === "basket") i = find((p) => p.stage === "ripe");
+    if (i >= 0) {
+      applyTool(c.kind, i);
+      return;
+    }
+    if (c.kind === "basket") {
+      const total = CROPS.reduce((a, k) => a + gd.basket[k], 0);
+      if (total > 0) {
+        say("Let's take the basket to the tea party!", 1.5);
+        go("tea");
+      } else say("Pick ripe plants into the basket!", 1.5);
+      return;
+    }
+    note(420, 0, 0.12, 0.12, 360);
+    if (c.kind === "shovel") say("Dig with the shovel!", 1.5);
+    else if (c.kind.startsWith("seed_")) say(find((p) => p.stage === "grass") >= 0 ? "Dig with the shovel first!" : "Plant some seeds!", 1.5);
+    else if (c.kind === "can") say("Plant some seeds first!", 1.5);
+  };
+
   const go = (s: Screen) => {
     drag.current = null;
     carry.current = null;
@@ -1727,6 +2360,8 @@ export default function App() {
     if (s === "bath" && (!bath.current || bath.current.doneAt >= 0)) bath.current = makeBath(wide);
     if (s === "toys" && (!toys.current || toys.current.doneAt >= 0)) toys.current = makeToys(wide);
     if (s === "puzzle") puzzle.current = makePuzzle(wide, puzzleNext.current);
+    gcarry.current = null;
+    if (s === "garden") say("Let's go to the garden!", 1.4);
     if (s === "tea") {
       say("Let's have tea!", 1.4);
       guests.current[0].happyUntil = time.current + 2;
@@ -1790,6 +2425,10 @@ export default function App() {
     width: "100%",
     maxWidth: wide ? 1100 : 480,
     height: "auto",
+    // Fit short landscape screens too: never taller than the window.
+    maxHeight: "calc(100vh - 8px)",
+    overflow: "hidden",
+    clipPath: "inset(0 round 20px)",
     display: "block",
     borderRadius: 20,
     touchAction: "none" as const,
@@ -2017,25 +2656,33 @@ export default function App() {
   if (screen === "home") {
     const spots: { s: Screen; x: number; y: number }[] = wide
       ? [
-          { s: "tea", x: 112, y: 190 },
-          { s: "dress", x: 256, y: 190 },
-          { s: "bath", x: 400, y: 190 },
-          { s: "toys", x: 544, y: 190 },
-          { s: "puzzle", x: 688, y: 190 },
+          { s: "tea", x: 150, y: 122 },
+          { s: "dress", x: 400, y: 122 },
+          { s: "garden", x: 650, y: 122 },
+          { s: "bath", x: 150, y: 284 },
+          { s: "toys", x: 400, y: 284 },
+          { s: "puzzle", x: 650, y: 284 },
         ]
       : [
-          { s: "tea", x: 110, y: 170 },
-          { s: "dress", x: 290, y: 170 },
-          { s: "bath", x: 110, y: 360 },
-          { s: "toys", x: 290, y: 360 },
-          { s: "puzzle", x: 200, y: 540 },
+          { s: "tea", x: 110, y: 140 },
+          { s: "dress", x: 290, y: 140 },
+          { s: "garden", x: 110, y: 330 },
+          { s: "bath", x: 290, y: 330 },
+          { s: "toys", x: 110, y: 520 },
+          { s: "puzzle", x: 290, y: 520 },
         ];
-    const R = wide ? 62 : 78;
+    const R = wide ? 64 : 72;
     const icon = (s: Screen): ReactNode => {
       if (s === "tea")
         return (
           <g transform="scale(1.25)">
             <Teapot color="#FF7FAE" dark="#D94C82" />
+          </g>
+        );
+      if (s === "garden")
+        return (
+          <g transform="scale(1.35)">
+            <GardenGateIcon />
           </g>
         );
       if (s === "dress")
@@ -2074,10 +2721,10 @@ export default function App() {
         </g>
       );
     };
-    const fills: Record<string, string> = { tea: "#FFE0EC", dress: "#EDE6FF", bath: "#DDF3FF", toys: "#FFF0CC", puzzle: "#DFF5E4" };
+    const fills: Record<string, string> = { tea: "#FFE0EC", dress: "#EDE6FF", bath: "#DDF3FF", toys: "#FFF0CC", puzzle: "#DFF5E4", garden: "#DDF5D0" };
     return (
       <div style={wrapStyle}>
-        <svg viewBox={"0 0 " + W + " " + H} role="application" aria-label="Sunni's Tea Party. Pick a game: tea party, dress up, bathroom, toy hospital, or puzzles." style={svgStyle}>
+        <svg viewBox={"0 0 " + W + " " + H} role="application" aria-label="Sunni's Tea Party. Pick a game: tea party, dress up, garden, bathroom, toy hospital, or puzzles." style={svgStyle}>
           <rect width={W} height={H} fill="#FFF3E6" />
           {Array.from({ length: 40 }, (_, i) => (
             <path key={i} d={i % 2 ? HEART : STAR} transform={"translate(" + (((i * 83) % W) + 8) + " " + (((i * 47) % H) + 10) + ") scale(0.55)"} fill={i % 2 ? "#FFE0D2" : "#FFE6B8"} />
@@ -2624,6 +3271,218 @@ export default function App() {
     );
   }
 
+
+  if (screen === "garden") {
+    const gd = garden.current;
+    const pos = plotPos(wide);
+    const tools = gardenToolPos(wide);
+    const gc = gcarry.current;
+    const groundY = wide ? 236 : 380;
+    const pw = wide ? 170 : 108;
+    const ph = wide ? 50 : 44;
+    const hint = t - gd.hintAt < 1.6;
+    const needed = (id: string): boolean => {
+      if (!hint) return false;
+      if (id === "shovel") return gd.plots.some((p) => p.stage === "grass");
+      if (id.startsWith("seed_")) return gd.plots.some((p) => p.stage === "dug");
+      if (id === "can") return gd.plots.some((p) => p.stage === "seed" || p.stage === "growing");
+      if (id === "basket") return gd.plots.some((p) => p.stage === "ripe");
+      return false;
+    };
+    const overPlot = gc && gc.moved ? plotAt(gc.x, gc.y) : -1;
+    const toolArt = (id: string): ReactNode => {
+      if (id === "shovel") return <ShovelArt />;
+      if (id === "can") return <WateringCanArt />;
+      if (id === "basket") return <BasketArt basket={gd.basket} />;
+      return <SeedPacketArt crop={id.slice(5) as Crop} />;
+    };
+    const flyP = gd.flyCrop ? (t - gd.flyAt) / 0.9 : 2;
+    const basketP = tools.basket;
+    return (
+      <div style={wrapStyle}>
+        <svg
+          viewBox={"0 0 " + W + " " + H}
+          role="application"
+          aria-label="Garden. Dig with the shovel, plant seeds, water them, and pick the harvest into the basket."
+          onPointerDown={gardenDown}
+          onPointerMove={gardenMove}
+          onPointerUp={gardenUp}
+          onPointerCancel={() => {
+            gcarry.current = null;
+          }}
+          style={svgStyle}
+        >
+          <rect width={W} height={H} fill="#BFE6FA" />
+          <circle cx={wide ? 560 : 330} cy={wide ? 62 : 118} r={wide ? 30 : 28} fill="#FFE27A" stroke="#F2C14E" strokeWidth={3} />
+          {[
+            { x: 70, y: wide ? 50 : 100, s: 1 },
+            { x: wide ? 330 : 190, y: wide ? 40 : 80, s: 0.8 },
+          ].map((c, i) => (
+            <g key={i} transform={"translate(" + (c.x + Math.sin(t * 0.3 + i) * 8) + " " + c.y + ") scale(" + c.s + ")"} fill="#FFFFFF" opacity={0.9}>
+              <ellipse rx={34} ry={14} />
+              <circle cx={-12} cy={-8} r={14} />
+              <circle cx={10} cy={-12} r={17} />
+            </g>
+          ))}
+          <path d={"M 0 " + (groundY - 40) + " Q " + W * 0.25 + " " + (groundY - 80) + " " + W * 0.5 + " " + (groundY - 44) + " T " + W + " " + (groundY - 40) + " L " + W + " " + H + " L 0 " + H + " Z"} fill="#A9DD8A" />
+          <rect y={groundY} width={W} height={H - groundY} fill="#8FD36F" />
+          {Array.from({ length: 26 }, (_, i) => (
+            <g key={i} transform={"translate(" + (((i * 71) % W) + 12) + " " + (groundY + 14 + ((i * 37) % Math.max(10, H - groundY - 24))) + ")"}>
+              <path d="M 0 0 Q -3 -7 -6 -9 M 0 0 Q 0 -9 1 -12 M 0 0 Q 4 -7 7 -8" fill="none" stroke="#6BBF59" strokeWidth={2} strokeLinecap="round" />
+            </g>
+          ))}
+          {/* fence */}
+          <g stroke={INK} strokeWidth={2} strokeLinejoin="round">
+            <rect x={0} y={groundY - 62} width={W} height={7} fill="#F3DDB5" />
+            <rect x={0} y={groundY - 38} width={W} height={7} fill="#F3DDB5" />
+            {Array.from({ length: Math.ceil(W / 60) + 1 }, (_, i) => i * 60 - 8 > W ? null : (
+              <path key={i} d={"M " + (i * 60 - 8) + " " + (groundY - 26) + " L " + (i * 60 - 8) + " " + (groundY - 70) + " L " + (i * 60) + " " + (groundY - 80) + " L " + (i * 60 + 8) + " " + (groundY - 70) + " L " + (i * 60 + 8) + " " + (groundY - 26) + " Z"} fill="#FFF1D6" />
+            ))}
+          </g>
+
+          {gd.plots.map((p, i) => {
+            const q = pos[i];
+            const g = growthOf(p, t);
+            const wet = t < p.wetUntil || p.stage === "growing";
+            const soil = p.stage !== "grass";
+            const glow = overPlot === i;
+            return (
+              <g key={i} data-plot={i} data-stage={p.stage} data-crop={p.crop || ""} transform={"translate(" + q.x + " " + q.y + ")"}>
+                {glow && <ellipse rx={pw / 2 + 12} ry={ph / 2 + 12} fill="#FFF3B8" opacity={0.8} />}
+                <ellipse rx={pw / 2 + 5} ry={ph / 2 + 5} cy={4} fill="#6BBF59" />
+                {!soil ? (
+                  <g>
+                    <ellipse rx={pw / 2} ry={ph / 2} fill="#7BCB62" stroke={INK} strokeWidth={2.5} />
+                    {[-0.3, 0, 0.3].map((k, j) => (
+                      <g key={j} transform={"translate(" + k * pw + " " + (j === 1 ? -4 : 4) + ")"}>
+                        <path d="M 0 6 Q -4 -4 -9 -8 M 0 6 Q 0 -6 2 -12 M 0 6 Q 5 -3 10 -6" fill="none" stroke="#4F8F3E" strokeWidth={2.5} strokeLinecap="round" />
+                      </g>
+                    ))}
+                    <Flower x={-pw * 0.32} y={6} s={0.55} c="#FF9EC2" />
+                    <Flower x={pw * 0.34} y={-2} s={0.5} c="#FFFFFF" />
+                  </g>
+                ) : (
+                  <g>
+                    <ellipse rx={pw / 2} ry={ph / 2} fill={wet && p.stage !== "dug" ? "#7A4E30" : "#9A6640"} stroke={INK} strokeWidth={2.5} />
+                    {p.stage === "dug" && (
+                      <g>
+                        <ellipse rx={pw * 0.26} ry={ph * 0.26} cy={2} fill="#6E4527" />
+                        <circle cx={-pw * 0.3} cy={-6} r={4} fill="#7A4E30" />
+                        <circle cx={pw * 0.32} cy={4} r={5} fill="#7A4E30" />
+                      </g>
+                    )}
+                    {wet && p.stage !== "dug" && (
+                      <g fill="#5E3A22" opacity={0.6}>
+                        <ellipse cx={-pw * 0.28} cy={5} rx={9} ry={4} />
+                        <ellipse cx={pw * 0.3} cy={-3} rx={8} ry={3.5} />
+                      </g>
+                    )}
+                    <g stroke="#7A4E30" strokeWidth={2} strokeLinecap="round">
+                      <path d={"M " + -pw * 0.36 + " -8 L " + -pw * 0.2 + " -10"} />
+                      <path d={"M " + pw * 0.22 + " 10 L " + pw * 0.38 + " 8"} />
+                    </g>
+                  </g>
+                )}
+                {(p.stage === "seed" || p.stage === "growing" || p.stage === "ripe") && (
+                  <g transform="translate(0 2)">
+                    <PlantArt crop={p.crop} stage={p.stage} g={g} t={t + i} wet={wet} />
+                  </g>
+                )}
+                {p.stage === "ripe" && (
+                  <g transform={"translate(0 " + (wide ? -118 : -104) + ") scale(" + (1 + 0.08 * Math.sin(t * 5)) + ")"} pointerEvents="none">
+                    <circle r={15} fill="#FFFFFF" stroke="#FF5C8D" strokeWidth={3} />
+                    <path d="M -7 1 L -2 6 L 8 -5" fill="none" stroke="#FF5C8D" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
+                  </g>
+                )}
+                {t < p.wetUntil && (
+                  <g fill="#7CCBF2" stroke="#4A9FD0" strokeWidth={1.5}>
+                    {[0, 1, 2].map((k) => {
+                      const f = (t * 1.6 + k / 3) % 1;
+                      return <path key={k} d="M 0 -6 Q 4 0 0 4 Q -4 0 0 -6 Z" transform={"translate(" + ((k - 1) * 22) + " " + (-80 + f * 60) + ")"} opacity={1 - f * 0.6} />;
+                    })}
+                  </g>
+                )}
+              </g>
+            );
+          })}
+
+          {/* tool shelf */}
+          <rect x={wide ? 16 : 10} y={wide ? 270 : 400} width={wide ? 604 : 380} height={wide ? 116 : 236} rx={26} fill="#FFF1D6" stroke="#E0AC72" strokeWidth={3} />
+
+          {Object.keys(tools).map((id) => {
+            const tp = tools[id];
+            const held = gc !== null && gc.kind === id;
+            const r = id === "basket" ? (wide ? 50 : 52) : wide ? 46 : 50;
+            return (
+              <g key={id} data-gtool={id} role="button" aria-label={id} transform={"translate(" + tp.x + " " + tp.y + ")"} opacity={held ? 0.3 : 1} style={{ cursor: "grab" }}>
+                <circle r={r + 8} fill="transparent" />
+                {needed(id) && <circle r={r + 6} fill="#FFF3B8" opacity={0.6 + 0.35 * Math.sin(t * 7)} />}
+                <circle r={r} cy={4} fill="#F0C9A8" />
+                <circle r={r} fill="#FFFFFF" stroke={needed(id) ? "#FF5C8D" : "#F2B48C"} strokeWidth={needed(id) ? 5 : 3} />
+                <g transform={"scale(" + (id === "basket" ? 1.15 : 1.2) + ")"}>{toolArt(id)}</g>
+                {id === "basket" && CROPS.reduce((a, k) => a + gd.basket[k], 0) > 0 && (
+                  <g transform={"translate(" + r * 0.72 + " " + (-r * 0.72) + ")"}>
+                    <circle r={15} fill="#FF5C8D" stroke="#FFFFFF" strokeWidth={3} />
+                    <text textAnchor="middle" y={6} fontSize={18} fontWeight={700} fill="#FFFFFF" fontFamily="sans-serif">
+                      {CROPS.reduce((a, k) => a + gd.basket[k], 0)}
+                    </text>
+                  </g>
+                )}
+              </g>
+            );
+          })}
+
+          {gd.fx.map((f, i) => {
+            const a = Math.max(0, t - f.born);
+            if (f.kind === "dirt") return <circle key={i} cx={f.x} cy={f.y - a * 40 + a * a * 60} r={4} fill="#7A4E30" opacity={Math.max(0, 1 - a)} />;
+            return null;
+          })}
+
+          {gd.flyCrop && flyP < 1 && flyP >= 0 && (
+            <g
+              transform={
+                "translate(" +
+                (gd.flyFrom.x + (basketP.x - gd.flyFrom.x) * ease(flyP)) +
+                " " +
+                (gd.flyFrom.y + (basketP.y - 20 - gd.flyFrom.y) * ease(flyP) - Math.sin(flyP * Math.PI) * 60) +
+                ") scale(" + (1 - 0.4 * flyP) + ")"
+              }
+              pointerEvents="none"
+            >
+              <CropArt crop={gd.flyCrop} />
+            </g>
+          )}
+
+          {gc && (
+            <g transform={"translate(" + gc.x + " " + (gc.y - 26) + ") scale(1.35)"} pointerEvents="none">
+              {toolArt(gc.kind)}
+            </g>
+          )}
+
+          {homeBtn(38, 38, 27)}
+          {muteBtn(W - 30, 36)}
+          <g
+            data-go="tea"
+            role="button"
+            aria-label="Go to the tea party"
+            transform={"translate(" + (W - 104) + " 38) scale(" + (1 + 0.05 * Math.sin(t * 4)) + ")"}
+            onPointerDown={(e: PointerEvent<SVGGElement>) => {
+              e.stopPropagation();
+              go("tea");
+            }}
+            style={{ cursor: "pointer" }}
+          >
+            <circle r={42} fill="transparent" />
+            <circle r={31} fill="#FFFFFF" stroke="#FF5C8D" strokeWidth={5} />
+            <g transform="translate(0 3) scale(0.56)">
+              <Teapot color="#FF7FAE" dark="#D94C82" />
+            </g>
+          </g>
+        </svg>
+      </div>
+    );
+  }
+
   let held: ReactNode = null;
   if (d) {
     const pouringAt = d.item.kind === "tea" && d.over !== null ? cellAt(d.over) : null;
@@ -2653,6 +3512,10 @@ export default function App() {
           width: "100%",
           maxWidth: wide ? 1100 : 480,
           height: "auto",
+          // Fit short landscape screens too: never taller than the window.
+          maxHeight: "calc(100vh - 8px)",
+          overflow: "hidden",
+          clipPath: "inset(0 round 20px)",
           display: "block",
           borderRadius: 20,
           touchAction: "none",
@@ -2668,12 +3531,22 @@ export default function App() {
         {guests.current.map((g, i) => {
           const c = cellAt(i);
           const isDoll = g.animal === "doll";
-          const happy = g.happyUntil > t || party;
-          const hop = happy ? -7 * Math.abs(Math.sin(t * 7 + i)) : 0;
+          const happy = g.happyUntil > t || party || (g.sipAt > -1 && t - g.sipAt >= 1.9);
           const sway = Math.sin(t * 1.6 + i * 1.7) * 2.5;
           const blink = (t + i * 1.3) % 3.7 < 0.14;
-          const tea = ITEMS.find((it) => it.id === g.tea);
+          const tea = g.tea === "gardentea" ? GARDEN_TEA : ITEMS.find((it) => it.id === g.tea);
+          const sipE = g.sipAt > -1 ? t - g.sipAt : -1;
+          const sipping = sipE >= 0;
+          let lift = 0;
+          if (sipping) {
+            if (sipE < 0.7) lift = ease(sipE / 0.7);
+            else if (sipE < 2.2) lift = 1;
+            else lift = 1 - ease((sipE - 2.2) / 0.8);
+          }
+          // No happy hop while the cup is up, so the cup stays at the mouth.
+          const hop = happy && lift < 0.05 ? -7 * Math.abs(Math.sin(t * 7 + i)) : 0;
           const level = g.fill * 24;
+          const armCol = isDoll ? dollArmColors(look) : { upper: g.fur, fore: g.fur, hand: g.fur };
           const isPouring = d !== null && d.item.kind === "tea" && d.over === i && g.fill < 1 && !g.drinking;
           const glow = d !== null && g.wish !== null && g.wish.id === d.item.id;
           return (
@@ -2686,7 +3559,7 @@ export default function App() {
                 ) : (
                   <path d="M -30 26 Q -40 82 -38 90 L 38 90 Q 40 82 30 26 Z" fill={isDoll ? doll.dress : g.dress} stroke={INK} strokeWidth={2.5} />
                 )}
-                <Face guest={isDoll ? doll : g} happy={happy} chewing={g.treat !== null || (g.drinking && g.fill < 0.98)} blink={blink} time={t} look={isDoll ? look : undefined} />
+                <Face guest={isDoll ? doll : g} happy={happy} chewing={g.treat !== null || (sipping && sipE >= 1.2 && sipE < 2.3)} blink={blink} time={t} look={isDoll ? look : undefined} />
                 <g transform="translate(0 38)" stroke={INK} strokeWidth={2}>
                   <path d="M 0 0 L -14 -8 L -14 8 Z M 0 0 L 14 -8 L 14 8 Z" fill="#FFFFFF" />
                   <circle r={4} fill="#FFC94D" />
@@ -2701,21 +3574,29 @@ export default function App() {
               />
 
               <ellipse cx={55} cy={177} rx={31} ry={6} fill="#FFD3E3" stroke={INK} strokeWidth={2} />
-              <path d="M 76 152 C 92 150 90 170 72 168" fill="none" stroke={INK} strokeWidth={3} />
-              <path d={cup} fill="#FFFFFF" />
-              {isPouring && tea && <rect x={51} y={121} width={7} height={52} rx={3.5} fill={tea.color} />}
-              {tea && level > 0 && (
-                <rect x={36 + (1 - g.fill) * 5} y={173 - level} width={38 - (1 - g.fill) * 10} height={level} rx={Math.min(6, level / 2)} fill={tea.color} />
-              )}
-              <path d={cup} fill="none" stroke={INK} strokeWidth={2.5} strokeLinejoin="round" />
-              {g.fill > 0.9 && (
-                <path d="M 46 140 q 5 -7 0 -14 M 62 140 q -5 -7 0 -14" fill="none" stroke="#C99BB0" strokeWidth={2.5} strokeLinecap="round" />
-              )}
+              <g
+                data-cup={g.name}
+                data-fill={g.fill.toFixed(2)}
+                data-sip={sipping ? "yes" : "no"}
+                transform={"translate(" + (55 + (CUP_UP_X - 55) * lift) + " " + (160 + (CUP_UP_Y - 160) * lift) + ") rotate(" + (-CUP_TIP * lift) + ") translate(-55 -160)"}
+              >
+                <path d="M 76 152 C 92 150 90 170 72 168" fill="none" stroke={INK} strokeWidth={3} />
+                <path d={cup} fill="#FFFFFF" />
+                {isPouring && tea && <rect x={51} y={121} width={7} height={52} rx={3.5} fill={tea.color} />}
+                {tea && level > 0 && (
+                  <rect x={36 + (1 - g.fill) * 5} y={173 - level} width={38 - (1 - g.fill) * 10} height={level} rx={Math.min(6, level / 2)} fill={tea.color} />
+                )}
+                <path d={cup} fill="none" stroke={INK} strokeWidth={2.5} strokeLinejoin="round" />
+                {g.fill > 0.9 && !sipping && (
+                  <path d="M 46 140 q 5 -7 0 -14 M 62 140 q -5 -7 0 -14" fill="none" stroke="#C99BB0" strokeWidth={2.5} strokeLinecap="round" />
+                )}
+              </g>
+              <SipArm lift={lift} hop={hop} sway={sway} upper={armCol.upper} fore={armCol.fore} hand={armCol.hand} name={g.name} />
 
               <ellipse cx={145} cy={174} rx={34} ry={8} fill="#E9F6FD" stroke={INK} strokeWidth={2} />
               {g.treat && (
-                <g transform={`translate(145 155) scale(${Math.max(0.15, g.treatLeft) * 0.85})`}>
-                  <Treat id={g.treat} />
+                <g transform={`translate(145 ${g.treat === "corn" || g.treat === "tomato" ? 160 : 155}) scale(${Math.max(0.15, g.treatLeft) * (g.treat === "corn" || g.treat === "tomato" ? 1.15 : 0.85)})`}>
+                  {g.treat === "corn" || g.treat === "tomato" ? <CropArt crop={g.treat} /> : <Treat id={g.treat} />}
                 </g>
               )}
 
@@ -2763,8 +3644,8 @@ export default function App() {
           );
         })}
 
-        {ITEMS.map((item, i) => {
-          const h = homeOf(i);
+        {teaShelf(wide, garden.current.basket).map(({ item, x: hx, y: hy, s: hs }, i) => {
+          const h = { x: hx, y: hy };
           const away = d !== null && d.item.id === item.id;
           return (
             <g
@@ -2778,8 +3659,10 @@ export default function App() {
               style={{ cursor: "grab" }}
             >
               <rect x={-48} y={-42} width={96} height={84} fill="transparent" />
-              <g transform={item.kind === "tea" ? "scale(1.12)" : "scale(1.25)"}>
-                <ItemArt item={item} />
+              <g transform={"scale(" + hs + ")"}>
+                <g transform={item.kind === "tea" ? "scale(1.12)" : "scale(1.25)"}>
+                  <ItemArt item={item} />
+                </g>
               </g>
             </g>
           );
@@ -2802,6 +3685,20 @@ export default function App() {
         </g>
 
         {homeBtn(30, shelfY + 27, 23)}
+
+        <g
+          data-go="garden"
+          role="button"
+          aria-label="Go to the garden"
+          transform={"translate(" + (wide ? 84 : W / 2) + " " + (wide ? shelfY + 12 : 428) + ") scale(" + (1 + 0.04 * Math.sin(t * 4)) + ")"}
+          onPointerDown={() => go("garden")}
+          style={{ cursor: "pointer" }}
+        >
+          <circle r={23} fill="#FFFFFF" stroke="#5FB35A" strokeWidth={4} />
+          <g transform="scale(0.62)">
+            <GardenGateIcon />
+          </g>
+        </g>
 
         {held}
 
