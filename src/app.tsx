@@ -12,7 +12,7 @@ type Kind = "tea" | "treat";
 type Animal = "doll" | "bunny" | "kitty" | "unicorn";
 type Part = "skin" | "hair" | "outfit" | "head" | "glasses" | "shoes";
 type Look = Record<Part, number> & { role: number };
-type Screen = "home" | "tea" | "dress" | "bath" | "toys" | "puzzle" | "garden";
+type Screen = "home" | "tea" | "dress" | "bath" | "toys" | "puzzle" | "garden" | "pets" | "dishes" | "quest";
 
 interface Item {
   kind: Kind;
@@ -163,7 +163,7 @@ function ItemArt({ item }: { item: Item }) {
         <CropArt crop={item.id} />
       </g>
     );
-  if (item.id === "gardentea")
+  if (item.id === "gardentea" || item.id === "homegrown")
     return (
       <g>
         <Teapot color={item.color} dark={item.dark} />
@@ -1075,6 +1075,8 @@ function bathLayout(wide: boolean): { spots: BathSpot[]; things: BathThing[] } {
         sp(380, 255, 22, 14, 35, 2),
         sp(150, 356, 20, 9, 0, 3),
         sp(420, 366, 22, 9, 0, 3),
+        sp(362, 150, 12, 9, 20, 4),
+        sp(384, 206, 12, 8, -15, 4),
       ],
       things: [
         { id: "duck", x: 640, y: 366, sx: 640, sy: 366, tx: 466, ty: 190, placed: false },
@@ -1095,6 +1097,8 @@ function bathLayout(wide: boolean): { spots: BathSpot[]; things: BathThing[] } {
       sp(262, 384, 22, 14, 35, 2),
       sp(94, 548, 22, 9, 0, 3),
       sp(268, 556, 22, 9, 0, 3),
+      sp(108, 88, 12, 9, 20, 4),
+      sp(130, 140, 12, 8, -15, 4),
     ],
     things: [
       { id: "duck", x: 318, y: 470, sx: 318, sy: 470, tx: 96, ty: 312, placed: false },
@@ -1608,10 +1612,11 @@ function gardenToolPos(wide: boolean): Record<string, { x: number; y: number }> 
 }
 
 // Tea party shelf: the usual 7 items, plus harvested garden tea, corn and tomatoes.
-function teaShelf(wide: boolean, basket: Record<Crop, number>): { item: Item; x: number; y: number; s: number }[] {
+function teaShelf(wide: boolean, basket: Record<Crop, number>, homegrown: boolean = false): { item: Item; x: number; y: number; s: number }[] {
   const teas = ITEMS.filter((it) => it.kind === "tea");
   const treats = ITEMS.filter((it) => it.kind === "treat");
   if (basket.tea > 0) teas.push(GARDEN_TEA);
+  if (homegrown) teas.push(HOMEGROWN_TEA);
   for (const c of ["corn", "tomato"] as Crop[]) if (basket[c] > 0) treats.push(CROP_SNACKS[c]);
   const out: { item: Item; x: number; y: number; s: number }[] = [];
   if (wide) {
@@ -1838,6 +1843,518 @@ function PlantArt({ crop, stage, g, t, wet }: { crop: Crop | null; stage: PlotSt
   );
 }
 
+
+// ======================= v1.2.0 =======================
+
+type NudgeKind = "garden" | "pets" | "dishes" | "bath" | "quest";
+const NUDGES: Record<NudgeKind, string> = {
+  garden: "You did it! Can you help water a real plant with a grown-up?",
+  pets: "You did it! Can you help feed a real pet with a grown-up?",
+  dishes: "You did it! Can you help wash a real cup today, with a grown-up?",
+  bath: "You did it! Can you help clean the real bathroom with a grown-up?",
+  quest: "You did it! Can you make real tea with a grown-up?",
+};
+
+const HOMEGROWN_TEA: Item = { kind: "tea", id: "homegrown", say: "homegrown tea", color: "#D9A441", dark: "#9A6A1E" };
+const DRY_TIME = 5;
+const BREW_TIME = 3;
+
+// Tea quest: 0 grow tea, 1 pick leaves, 2 dry and cure, 3 jar, 4 brew, 5 serve, 6 done.
+interface Quest {
+  step: number;
+  dryingAt: number;
+  brewAt: number;
+  celebAt: number;
+  serveCelebAt: number;
+}
+function makeQuest(): Quest {
+  return { step: 0, dryingAt: -9, brewAt: -9, celebAt: -9, serveCelebAt: -9 };
+}
+
+interface Pet {
+  kind: "cat" | "dog";
+  x: number;
+  tx: number;
+  eating: "food" | "water" | null;
+  eatUntil: number;
+  happyUntil: number;
+  meals: number;
+}
+interface Pets {
+  food: number;
+  water: number;
+  sel: string | null;
+  pets: Pet[];
+  doneNudged: boolean;
+  hearts: { x: number; y: number; born: number }[];
+}
+function petsHome(wide: boolean): { cat: number; dog: number } {
+  return wide ? { cat: 150, dog: 650 } : { cat: 80, dog: 320 };
+}
+function makePets(wide: boolean): Pets {
+  const h = petsHome(wide);
+  return {
+    food: 0,
+    water: 0,
+    sel: null,
+    pets: [
+      { kind: "cat", x: h.cat, tx: h.cat, eating: null, eatUntil: -9, happyUntil: -9, meals: 0 },
+      { kind: "dog", x: h.dog, tx: h.dog, eating: null, eatUntil: -9, happyUntil: -9, meals: 0 },
+    ],
+    doneNudged: false,
+    hearts: [],
+  };
+}
+function petsLayout(wide: boolean) {
+  if (wide)
+    return {
+      floorY: 290,
+      petY: 236,
+      foodBowl: { x: 330, y: 290 },
+      waterBowl: { x: 470, y: 290 },
+      trayY: 346,
+      items: [
+        { id: "kibble", x: 130 },
+        { id: "fish", x: 265 },
+        { id: "bone", x: 400 },
+        { id: "pitcher", x: 560 },
+      ],
+    };
+  return {
+    floorY: 420,
+    petY: 330,
+    foodBowl: { x: 125, y: 440 },
+    waterBowl: { x: 275, y: 440 },
+    trayY: 560,
+    items: [
+      { id: "kibble", x: 58 },
+      { id: "fish", x: 152 },
+      { id: "bone", x: 246 },
+      { id: "pitcher", x: 340 },
+    ],
+  };
+}
+
+// Dishes: stage 0 dirty, 1 scrubbed (bubbly), 2 rinsed (wet), 3 dry, 4 put away.
+interface Dish {
+  kind: "cup" | "plate";
+  stage: number;
+  changedAt: number;
+}
+interface Dishes {
+  dishes: Dish[];
+  sel: string | null;
+  bubbles: Bubble[];
+  doneAt: number;
+  nudged: boolean;
+}
+function makeDishes(): Dishes {
+  return {
+    dishes: [
+      { kind: "cup", stage: 0, changedAt: -9 },
+      { kind: "plate", stage: 0, changedAt: -9 },
+      { kind: "cup", stage: 0, changedAt: -9 },
+      { kind: "plate", stage: 0, changedAt: -9 },
+    ],
+    sel: null,
+    bubbles: [],
+    doneAt: -1,
+    nudged: false,
+  };
+}
+function dishesLayout(wide: boolean) {
+  if (wide)
+    return {
+      sink: { x: 250, y: 130, w: 300, h: 130 },
+      dishPos: [0, 1, 2, 3].map((i) => ({ x: 292 + i * 72, y: 190 })),
+      shelf: { x: 40, y: 120, w: 170, h: 150 },
+      shelfPos: [0, 1, 2, 3].map((i) => ({ x: 82 + (i % 2) * 84, y: 160 + Math.floor(i / 2) * 70 })),
+      rack: { x: 590, y: 120, w: 170, h: 150 },
+      rackPos: [0, 1, 2, 3].map((i) => ({ x: 632 + (i % 2) * 84, y: 160 + Math.floor(i / 2) * 70 })),
+      tools: ["sponge", "rinse", "towel", "shelf"].map((id, i) => ({ id, x: 160 + i * 160, y: 340 })),
+    };
+  return {
+    sink: { x: 40, y: 190, w: 320, h: 170 },
+    dishPos: [
+      { x: 120, y: 245 },
+      { x: 280, y: 245 },
+      { x: 120, y: 318 },
+      { x: 280, y: 318 },
+    ],
+    shelf: { x: 30, y: 76, w: 340, h: 92 },
+    shelfPos: [0, 1, 2, 3].map((i) => ({ x: 72 + i * 86, y: 122 })),
+    rack: { x: 30, y: 376, w: 340, h: 84 },
+    rackPos: [0, 1, 2, 3].map((i) => ({ x: 72 + i * 86, y: 418 })),
+    tools: ["sponge", "rinse", "towel", "shelf"].map((id, i) => ({ id, x: 58 + i * 95, y: 560 })),
+  };
+}
+
+// Bathroom cleaning tools (v1.2.0). surf: 0 mirror, 1 sink, 2 tub, 3 floor, 4 toilet.
+function bathTools(wide: boolean): { id: string; x: number; y: number }[] {
+  return wide
+    ? [
+        { id: "sponge", x: 236, y: 38 },
+        { id: "cloth", x: 312, y: 38 },
+        { id: "mop", x: 388, y: 38 },
+      ]
+    : [
+        { id: "sponge", x: 62, y: 594 },
+        { id: "cloth", x: 146, y: 594 },
+        { id: "mop", x: 230, y: 594 },
+      ];
+}
+function toiletPos(wide: boolean): { x: number; y: number } {
+  return wide ? { x: 372, y: 118 } : { x: 118, y: 118 };
+}
+
+function LeafSprig({ dry }: { dry: number }) {
+  // dry 0 = fresh green, 1 = cured brown
+  const mix = (a: number[], b: number[]) =>
+    "#" + a.map((v, i) => Math.round(v + (b[i] - v) * dry).toString(16).padStart(2, "0")).join("");
+  const c1 = mix([0x6b, 0xbf, 0x59], [0x8a, 0x5a, 0x2e]);
+  const c2 = mix([0x7b, 0xcb, 0x62], [0xa8, 0x74, 0x3e]);
+  return (
+    <g stroke={INK} strokeWidth={2.2} strokeLinejoin="round">
+      <path d="M 0 14 Q -2 0 0 -12" fill="none" stroke="#6B5A3A" strokeWidth={2.5} />
+      <path d="M 0 6 C -18 6 -24 -6 -20 -16 C -8 -16 -2 -8 0 6 Z" fill={c1} />
+      <path d="M 0 -2 C 18 -4 24 -16 20 -24 C 8 -24 2 -16 0 -2 Z" fill={c2} />
+      <path d="M 0 -10 C -10 -16 -10 -28 0 -34 C 10 -28 10 -16 0 -10 Z" fill={c2} />
+    </g>
+  );
+}
+
+function JarArt({ fill }: { fill: number }) {
+  return (
+    <g stroke={INK} strokeWidth={2.5} strokeLinejoin="round">
+      <rect x={-20} y={-34} width={40} height={10} rx={3} fill="#E58BB0" />
+      <path d="M -22 -24 L 22 -24 L 22 24 Q 22 30 16 30 L -16 30 Q -22 30 -22 24 Z" fill="#EAF8FF" fillOpacity={0.8} />
+      {fill > 0 && (
+        <path d={"M -19 " + (28 - 46 * fill) + " L 19 " + (28 - 46 * fill) + " L 19 24 Q 19 27 16 27 L -16 27 Q -19 27 -19 24 Z"} fill="#8A5A2E" stroke="none" />
+      )}
+      {fill > 0 && (
+        <g stroke="none" fill="#A8743E">
+          <ellipse cx={-8} cy={16} rx={5} ry={3} />
+          <ellipse cx={7} cy={8} rx={5} ry={3} />
+          <ellipse cx={-2} cy={-2} rx={5} ry={3} opacity={fill > 0.5 ? 1 : 0} />
+        </g>
+      )}
+      <path d="M -14 -16 L -14 18" stroke="#FFFFFF" strokeWidth={3} strokeLinecap="round" />
+    </g>
+  );
+}
+
+function KibbleArt() {
+  return (
+    <g stroke={INK} strokeWidth={2.5} strokeLinejoin="round">
+      <path d="M -22 -26 L 22 -26 L 18 26 L -18 26 Z" fill="#F2B25C" />
+      <path d="M -22 -26 L 22 -26 L 20 -14 L -20 -14 Z" fill="#D98E3A" />
+      <circle cx={-7} cy={2} r={4} fill="#7A4E30" stroke="none" />
+      <circle cx={6} cy={8} r={4} fill="#7A4E30" stroke="none" />
+      <circle cx={2} cy={-4} r={4} fill="#7A4E30" stroke="none" />
+      <ellipse cx={0} cy={17} rx={9} ry={5} fill="#FFFFFF" stroke="none" />
+    </g>
+  );
+}
+function FishFoodArt() {
+  return (
+    <g stroke={INK} strokeWidth={2.5} strokeLinejoin="round">
+      <path d="M -26 0 Q -6 -16 12 0 Q -6 16 -26 0 Z" fill="#7CCBF2" />
+      <path d="M 10 0 L 26 -12 L 26 12 Z" fill="#7CCBF2" />
+      <circle cx={-16} cy={-3} r={2.5} fill={INK} stroke="none" />
+    </g>
+  );
+}
+function BoneArt() {
+  return (
+    <g stroke={INK} strokeWidth={2.5} strokeLinejoin="round" transform="rotate(-20)">
+      <rect x={-20} y={-6} width={40} height={12} rx={6} fill="#FFF4DC" />
+      <circle cx={-20} cy={-7} r={8} fill="#FFF4DC" />
+      <circle cx={-20} cy={7} r={8} fill="#FFF4DC" />
+      <circle cx={20} cy={-7} r={8} fill="#FFF4DC" />
+      <circle cx={20} cy={7} r={8} fill="#FFF4DC" />
+      <rect x={-18} y={-5} width={36} height={10} rx={5} fill="#FFF4DC" stroke="none" />
+    </g>
+  );
+}
+function PitcherArt() {
+  return (
+    <g stroke={INK} strokeWidth={2.5} strokeLinejoin="round">
+      <path d="M -18 -22 L 16 -22 L 14 24 L -16 24 Z" fill="#BFE6FA" />
+      <path d="M -17 -8 L 15 -8 L 14 24 L -16 24 Z" fill="#6FC0EE" stroke="none" />
+      <path d="M 16 -18 Q 32 -14 26 4" fill="none" />
+      <path d="M -18 -22 L -28 -28 L -16 -14" fill="#BFE6FA" />
+    </g>
+  );
+}
+function PetBowlArt({ kind, level }: { kind: "food" | "water"; level: number }) {
+  return (
+    <g stroke={INK} strokeWidth={2.5} strokeLinejoin="round">
+      <ellipse cy={-8} rx={40} ry={12} fill={kind === "food" ? "#FFE0EC" : "#DDF3FF"} />
+      <path d="M -40 -8 Q -36 18 0 20 Q 36 18 40 -8 Z" fill={kind === "food" ? "#FF8FB8" : "#5BAEE0"} />
+      {level > 0 && kind === "food" && (
+        <g fill="#8A5A2E" stroke="none">
+          {[[-18, -9], [-6, -6], [8, -10], [18, -6], [0, -12], [-12, -12], [12, -4]].map((p, i) => (
+            <circle key={i} cx={p[0]} cy={p[1]} r={4.5} opacity={level} />
+          ))}
+        </g>
+      )}
+      {level > 0 && <ellipse cy={-8} rx={32 * level} ry={8 * level} fill={kind === "food" ? "#C98A4B" : "#8FD3F4"} stroke="none" opacity={0.9} />}
+      <path d={HEART} transform="translate(0 8) scale(0.7)" fill="#FFFFFF" stroke="none" />
+    </g>
+  );
+}
+
+function PetArt({ kind, t, eating, happy, face }: { kind: "cat" | "dog"; t: number; eating: boolean; happy: boolean; face: number }) {
+  const cat = kind === "cat";
+  const fur = cat ? "#F6A85C" : "#C68A55";
+  const dark = cat ? "#D9823A" : "#9C6636";
+  const bob = eating ? Math.abs(Math.sin(t * 9)) * 5 : 0;
+  const tail = Math.sin(t * (happy ? 10 : 3)) * (happy ? 18 : 8);
+  return (
+    <g stroke={INK} strokeWidth={2.8} strokeLinejoin="round" strokeLinecap="round">
+      {/* tail */}
+      <path d={"M " + -34 * face + " 20 Q " + (-60 * face) + " " + (10 - tail) + " " + (-52 * face) + " " + (-18 - tail) } fill="none" stroke={INK} strokeWidth={12} />
+      <path d={"M " + -34 * face + " 20 Q " + (-60 * face) + " " + (10 - tail) + " " + (-52 * face) + " " + (-18 - tail) } fill="none" stroke={fur} strokeWidth={7} />
+      {/* body */}
+      <ellipse cx={0} cy={18} rx={42} ry={30} fill={fur} />
+      <ellipse cx={-16} cy={44} rx={12} ry={7} fill={fur} />
+      <ellipse cx={18} cy={44} rx={12} ry={7} fill={fur} />
+      {!cat && <ellipse cx={4} cy={24} rx={20} ry={16} fill="#F3D9B8" stroke="none" />}
+      {cat && (
+        <g stroke={dark} strokeWidth={3} fill="none">
+          <path d="M -14 -2 Q -8 6 -14 14" />
+          <path d="M 0 -6 Q 6 4 0 14" />
+        </g>
+      )}
+      {/* head */}
+      <g transform={"translate(0 " + (bob + (eating ? 14 : 0)) + ")"}>
+        {cat ? (
+          <g>
+            <path d="M -34 -40 L -30 -76 L -8 -56 Z" fill={fur} />
+            <path d="M 34 -40 L 30 -76 L 8 -56 Z" fill={fur} />
+            <path d="M -29 -46 L -27 -66 L -15 -55 Z" fill="#F9B4D0" stroke="none" />
+            <path d="M 29 -46 L 27 -66 L 15 -55 Z" fill="#F9B4D0" stroke="none" />
+          </g>
+        ) : (
+          <g>
+            <path d="M -30 -52 Q -52 -40 -44 -6 Q -36 4 -26 -10 Z" fill={dark} />
+            <path d="M 30 -52 Q 52 -40 44 -6 Q 36 4 26 -10 Z" fill={dark} />
+          </g>
+        )}
+        <circle cy={-34} r={38} fill={fur} />
+        {happy || eating ? (
+          <g fill="none" strokeWidth={3}>
+            <path d="M -22 -38 Q -15 -46 -8 -38" />
+            <path d="M 8 -38 Q 15 -46 22 -38" />
+          </g>
+        ) : (
+          <g fill={INK} stroke="none">
+            <circle cx={-15} cy={-38} r={4.5} />
+            <circle cx={15} cy={-38} r={4.5} />
+          </g>
+        )}
+        <ellipse cx={-24} cy={-26} rx={7} ry={4.5} fill="#F9A0B8" stroke="none" />
+        <ellipse cx={24} cy={-26} rx={7} ry={4.5} fill="#F9A0B8" stroke="none" />
+        {cat ? (
+          <g>
+            <path d="M -5 -28 L 5 -28 L 0 -23 Z" fill="#E8739A" stroke="none" />
+            <path d="M -8 -19 Q -4 -14 0 -19 Q 4 -14 8 -19" fill="none" strokeWidth={2.4} />
+            <g strokeWidth={2}>
+              <path d="M -30 -24 L -48 -28 M -30 -20 L -48 -18 M 30 -24 L 48 -28 M 30 -20 L 48 -18" />
+            </g>
+          </g>
+        ) : (
+          <g>
+            <ellipse cy={-27} rx={7} ry={5} fill={INK} stroke="none" />
+            <path d="M -9 -18 Q 0 -10 9 -18" fill="none" strokeWidth={2.4} />
+            {happy && <path d="M -5 -14 Q 0 -4 6 -14 Z" fill="#F27D9A" stroke="none" />}
+          </g>
+        )}
+        <path d="M -12 2 Q 0 10 12 2" fill="none" stroke={cat ? "#E85C8A" : "#4A90D9"} strokeWidth={6} />
+      </g>
+    </g>
+  );
+}
+
+function DishArt({ kind, stage }: { kind: "cup" | "plate"; stage: number }) {
+  const dirty = stage === 0;
+  return (
+    <g stroke={INK} strokeWidth={2.5} strokeLinejoin="round">
+      {kind === "plate" ? (
+        <g>
+          <ellipse rx={34} ry={13} fill="#FFFFFF" />
+          <ellipse rx={22} ry={7.5} fill="#FFF3F8" stroke="#E3B7CB" strokeWidth={2} />
+        </g>
+      ) : (
+        <g transform="translate(-4 4)">
+          <path d="M 20 -10 C 34 -12 32 8 18 6" fill="none" strokeWidth={3} />
+          <path d="M -20 -14 L 20 -14 L 17 12 Q 0 18 -17 12 Z" fill="#FFFFFF" />
+          <ellipse cy={-14} rx={20} ry={5} fill="#FFF3F8" />
+        </g>
+      )}
+      {dirty && (
+        <g fill="#A8825A" stroke="none" opacity={0.9}>
+          <ellipse cx={-8} cy={kind === "plate" ? 0 : -2} rx={9} ry={4} />
+          <ellipse cx={9} cy={kind === "plate" ? 2 : 4} rx={6} ry={3} />
+        </g>
+      )}
+      {stage === 1 && (
+        <g fill="#FFFFFF" fillOpacity={0.85} stroke="#BFE0F5" strokeWidth={1.8}>
+          <circle cx={-12} cy={-6} r={7} />
+          <circle cx={2} cy={-10} r={9} />
+          <circle cx={14} cy={-4} r={6} />
+          <circle cx={-2} cy={0} r={6} />
+        </g>
+      )}
+      {stage === 2 && (
+        <g fill="#7CCBF2" stroke="#4A9FD0" strokeWidth={1.2}>
+          <path d="M -10 -8 Q -6 -2 -10 2 Q -14 -2 -10 -8 Z" />
+          <path d="M 8 -4 Q 12 2 8 6 Q 4 2 8 -4 Z" />
+        </g>
+      )}
+      {stage >= 3 && (
+        <g transform="translate(16 -14) scale(0.6)">
+          <path d={SPARK} fill="#FFE27A" stroke="#F2C14E" strokeWidth={2} />
+        </g>
+      )}
+    </g>
+  );
+}
+
+function DishToolArt({ id }: { id: string }) {
+  if (id === "sponge") return <SpongeArt />;
+  if (id === "rinse")
+    return (
+      <g stroke={INK} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round">
+        <path d="M -24 -8 L -24 -20 Q -24 -30 -12 -30 L 4 -30 Q 14 -30 14 -20 L 14 -14" fill="none" stroke="#9FB3CC" strokeWidth={7} />
+        <rect x={8} y={-16} width={14} height={8} rx={2} fill="#C9D6E8" />
+        {[0, 1, 2].map((k) => (
+          <path key={k} d="M 0 -4 Q 4 2 0 6 Q -4 2 0 -4 Z" transform={"translate(" + (6 + k * 9) + " " + (8 + (k % 2) * 8) + ")"} fill="#7CCBF2" stroke="#4A9FD0" strokeWidth={1.5} />
+        ))}
+      </g>
+    );
+  if (id === "towel")
+    return (
+      <g stroke={INK} strokeWidth={2.5} strokeLinejoin="round">
+        <rect x={-26} y={-20} width={52} height={40} rx={6} fill="#FFE08A" />
+        <path d="M -26 -8 L 26 -8 M -26 8 L 26 8" stroke="#F2B93B" strokeWidth={3} />
+      </g>
+    );
+  // shelf / cupboard
+  return (
+    <g stroke={INK} strokeWidth={2.5} strokeLinejoin="round">
+      <rect x={-28} y={-26} width={56} height={52} rx={5} fill="#F3DDB5" />
+      <path d="M 0 -26 L 0 26" />
+      <path d="M -28 -2 L 28 -2" />
+      <circle cx={-6} cy={-13} r={2.5} fill={INK} />
+      <circle cx={6} cy={-13} r={2.5} fill={INK} />
+    </g>
+  );
+}
+
+function ClothArt() {
+  return (
+    <g stroke={INK} strokeWidth={2.5} strokeLinejoin="round">
+      <path d="M -26 -16 L 24 -20 L 27 16 L -22 20 Z" fill="#B79CF2" />
+      <path d="M -20 -8 L 20 -11 M -19 6 L 21 3" stroke="#9B7BE0" strokeWidth={2.5} />
+    </g>
+  );
+}
+function MopArt() {
+  return (
+    <g stroke={INK} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round">
+      <path d="M 6 -44 L -4 14" stroke="#C99A5B" strokeWidth={6} />
+      <path d="M -24 12 L 16 12 L 22 36 Q -4 44 -30 36 Z" fill="#DDF3FF" />
+      <g stroke="#9FCDEA" strokeWidth={2}>
+        <path d="M -18 16 L -22 36 M -8 16 L -9 39 M 2 16 L 5 38 M 11 15 L 16 34" />
+      </g>
+    </g>
+  );
+}
+function ToiletArt() {
+  return (
+    <g stroke={INK} strokeWidth={2.8} strokeLinejoin="round">
+      <rect x={-30} y={-70} width={60} height={52} rx={8} fill="#FFFFFF" />
+      <rect x={16} y={-62} width={8} height={5} rx={2} fill="#C9D6E8" />
+      <path d="M -24 -18 L 24 -18 L 20 22 Q 0 34 -20 22 Z" fill="#FFFFFF" />
+      <ellipse cy={-18} rx={34} ry={13} fill="#FFFFFF" />
+      <ellipse cy={-18} rx={22} ry={7} fill="#CFEAFA" />
+      <path d="M -14 26 L -16 40 L 16 40 L 14 26" fill="#FFFFFF" />
+    </g>
+  );
+}
+
+function GrownUpArt() {
+  return (
+    <g stroke={INK} strokeWidth={2.2} strokeLinejoin="round">
+      <path d="M -20 40 Q -24 4 0 2 Q 24 4 20 40 Z" fill="#7CCBF2" />
+      <circle cy={-14} r={17} fill="#DDA173" />
+      <path d="M -17 -18 Q -14 -34 0 -33 Q 14 -34 17 -18 Q 8 -26 0 -24 Q -8 -26 -17 -18 Z" fill="#3B2A33" />
+      <circle cx={-6} cy={-13} r={2} fill={INK} stroke="none" />
+      <circle cx={6} cy={-13} r={2} fill={INK} stroke="none" />
+      <path d="M -5 -6 Q 0 -2 5 -6" fill="none" strokeWidth={2} />
+    </g>
+  );
+}
+function KidArt() {
+  return (
+    <g stroke={INK} strokeWidth={2.2} strokeLinejoin="round">
+      <path d="M -14 40 L -17 16 Q 0 8 17 16 L 14 40 Z" fill="#FF8FB8" />
+      <circle cy={2} r={14} fill="#F6CBA8" />
+      <circle cx={-15} cy={-4} r={7} fill="#7A4B32" />
+      <circle cx={15} cy={-4} r={7} fill="#7A4B32" />
+      <path d="M -14 -4 Q 0 -18 14 -4 Q 6 -10 0 -8 Q -6 -10 -14 -4 Z" fill="#7A4B32" />
+      <circle cx={-5} cy={3} r={1.8} fill={INK} stroke="none" />
+      <circle cx={5} cy={3} r={1.8} fill={INK} stroke="none" />
+      <path d="M -4 8 Q 0 12 4 8" fill="none" strokeWidth={1.8} />
+    </g>
+  );
+}
+function NudgeIcon({ kind }: { kind: NudgeKind }) {
+  if (kind === "garden") return <g transform="scale(0.8)"><WateringCanArt /></g>;
+  if (kind === "pets") return <g transform="scale(0.75)"><PetBowlArt kind="food" level={1} /></g>;
+  if (kind === "dishes") return <g transform="scale(0.8)"><DishArt kind="cup" stage={3} /></g>;
+  if (kind === "bath") return <g transform="scale(0.7)"><SpongeArt /></g>;
+  return <g transform="scale(0.7)"><Teapot color="#D9A441" dark="#9A6A1E" /></g>;
+}
+
+function StepIcon({ i, done }: { i: number; done: boolean }) {
+  const o = done ? 1 : 0.55;
+  if (i === 0) return <g opacity={o} transform="scale(0.62)"><PlantArt crop="tea" stage="ripe" g={1} t={0} wet={false} /></g>;
+  if (i === 1) return <g opacity={o} transform="scale(0.8)"><LeafSprig dry={0} /></g>;
+  if (i === 2) return <g opacity={o} transform="scale(0.8)"><LeafSprig dry={1} /></g>;
+  if (i === 3) return <g opacity={o} transform="scale(0.62)"><JarArt fill={1} /></g>;
+  if (i === 4) return <g opacity={o} transform="translate(0 2) scale(0.55)"><Teapot color="#FF7FAE" dark="#D94C82" /></g>;
+  return <g opacity={o} transform="scale(0.62)"><DishArt kind="cup" stage={2} /></g>;
+}
+
+function PetsIcon() {
+  return (
+    <g transform="translate(0 16) scale(0.62)">
+      <g transform="translate(-44 0) scale(0.9)"><PetArt kind="cat" t={0} eating={false} happy={true} face={1} /></g>
+      <g transform="translate(46 4)"><PetArt kind="dog" t={0} eating={false} happy={true} face={-1} /></g>
+    </g>
+  );
+}
+function DishesIcon() {
+  return (
+    <g stroke={INK} strokeWidth={2.5} strokeLinejoin="round">
+      <g transform="translate(-6 14) scale(1.3)"><DishArt kind="plate" stage={1} /></g>
+      <g transform="translate(22 -18) scale(1.1)"><DishArt kind="cup" stage={3} /></g>
+      <circle cx={-30} cy={-26} r={9} fill="#FFFFFF" fillOpacity={0.85} stroke="#BFE0F5" />
+      <circle cx={-12} cy={-40} r={6} fill="#FFFFFF" fillOpacity={0.85} stroke="#BFE0F5" />
+    </g>
+  );
+}
+function QuestIcon() {
+  return (
+    <g>
+      <g transform="translate(-12 4) scale(0.8)"><LeafSprig dry={0} /></g>
+      <g transform="translate(14 2) scale(0.7)"><JarArt fill={1} /></g>
+    </g>
+  );
+}
+
 export default function App() {
   const theme = useGrokTheme();
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -1857,6 +2374,42 @@ export default function App() {
   const puzzle = useRef<PuzzleWorld | null>(null);
   const puzzleNext = useRef<number>(0);
   const garden = useRef<Garden>(makeGarden());
+
+  // ---------- v1.2.0 state ----------
+  const quest = useRef<Quest>(makeQuest());
+  const pets = useRef<Pets>(makePets(wide));
+  const dishes = useRef<Dishes>(makeDishes());
+  const nudgeRef = useRef<{ kind: NudgeKind; at: number } | null>(null);
+  const nudgeTimer = useRef<number>(0);
+  const gardenWorked = useRef<boolean>(false);
+  const bathTool = useRef<string>("sponge");
+  const bathFx = useRef<Bubble[]>([]);
+  const bathNudged = useRef<boolean>(false);
+
+  const nudge = (kind: NudgeKind, delay: number) => {
+    window.clearTimeout(nudgeTimer.current);
+    nudgeTimer.current = window.setTimeout(() => {
+      if (mutedRef.current) {
+        nudgeRef.current = { kind, at: time.current };
+        return;
+      }
+      nudgeRef.current = { kind, at: time.current };
+      try {
+        if (!("speechSynthesis" in window)) return;
+        const u = new SpeechSynthesisUtterance(NUDGES[kind]);
+        u.lang = "en-US";
+        u.pitch = 1.4;
+        u.rate = 0.92;
+        window.speechSynthesis.speak(u);
+      } catch {
+        // No speech on this device: the picture cue still shows.
+      }
+    }, delay * 1000);
+  };
+
+  const cheer = (delay: number) => {
+    [523, 659, 784, 1047, 1319].forEach((f, i) => note(f, delay + i * 0.14, 0.34, 0.2));
+  };
   const screenRef = useRef<Screen>("home");
   const wideNow = useRef<boolean>(typeof window !== "undefined" && window.innerWidth >= 640);
   const [, setTick] = useState<number>(0);
@@ -2006,6 +2559,12 @@ export default function App() {
         toys.current = null;
         gcarry.current = null;
         puzzle.current = null;
+        const h = petsHome(w);
+        pets.current.pets.forEach((pet) => {
+          pet.x = pet.kind === "cat" ? h.cat : h.dog;
+          pet.tx = pet.x;
+          pet.eating = null;
+        });
       }
       setWide(w);
     };
@@ -2030,6 +2589,12 @@ export default function App() {
             g.drinking = true;
             thank(g, d.item);
             startSip(g, 1.0);
+            if (d.item.id === "homegrown" && quest.current.step === 5) {
+              quest.current.step = 6;
+              quest.current.serveCelebAt = t;
+              cheer(0.4);
+              nudge("quest", 3.2);
+            }
             if (d.auto) drag.current = null;
           }
         } else if (d.auto) {
@@ -2047,6 +2612,58 @@ export default function App() {
         }
       }
       gd.fx = gd.fx.filter((f) => t - f.born < 1.4);
+
+      // v1.2.0 tea quest timers
+      const Q = quest.current;
+      if (Q.step === 0 && gd.plots.some((p) => p.crop === "tea" && (p.stage === "growing" || p.stage === "ripe"))) Q.step = 1;
+      if (Q.step === 2 && Q.dryingAt > -1 && t - Q.dryingAt >= DRY_TIME && screenRef.current === "quest") {
+        sparkleSound();
+        say("The tea is cured! Tap the leaves to put them in the jar.", 1.5);
+        Q.dryingAt = -1;
+      }
+      if (Q.step === 4 && Q.brewAt > -1 && t - Q.brewAt >= BREW_TIME) {
+        Q.step = 5;
+        Q.brewAt = -9;
+        Q.celebAt = t;
+        cheer(0);
+        say("Homegrown tea is ready! Take it to the tea party!", 1.5);
+      }
+
+      // v1.2.0 pets
+      const P = pets.current;
+      const PL = petsLayout(wideNow.current);
+      const home = petsHome(wideNow.current);
+      for (const pet of P.pets) {
+        if (pet.eating) {
+          if (t > pet.eatUntil) {
+            pet.eating = null;
+            pet.happyUntil = t + 2.4;
+            pet.tx = pet.kind === "cat" ? home.cat : home.dog;
+            pet.meals += 1;
+            [784, 988, 1175].forEach((f, i) => note(f, i * 0.1, 0.25, 0.16));
+            for (let k = 0; k < 3; k++) P.hearts.push({ x: pet.x + (k - 1) * 22, y: PL.petY - 90, born: t + k * 0.2 });
+            if (screenRef.current === "pets") say(pet.kind === "cat" ? "Purr! Thank you!" : "Woof! Thank you!", 1.5);
+            if (!P.doneNudged && P.pets.every((q) => q.meals > 0)) {
+              P.doneNudged = true;
+              nudge("pets", 2.4);
+            }
+          }
+          continue;
+        }
+        const dx = pet.tx - pet.x;
+        if (Math.abs(dx) > 2) pet.x += Math.sign(dx) * Math.min(Math.abs(dx), dt * 150);
+        else if (screenRef.current === "pets") {
+          const called = Math.abs(pet.tx - (pet.kind === "cat" ? home.cat : home.dog)) > 6;
+          const nearWater = Math.abs(pet.x - PL.waterBowl.x) < Math.abs(pet.x - PL.foodBowl.x);
+          const atFood = called && !nearWater && P.food > 0.05;
+          const atWater = called && nearWater && P.water > 0.05;
+          if (atFood || atWater) {
+            pet.eating = atFood ? "food" : "water";
+            pet.eatUntil = t + 2.6;
+          }
+        }
+      }
+      P.hearts = P.hearts.filter((h) => t - h.born < 2);
 
       for (const g of guests.current) {
         if (g.sipAt > -1) {
@@ -2216,6 +2833,7 @@ export default function App() {
   };
 
   const applyTool = (tool: string, i: number) => {
+    gardenWorked.current = true;
     const gd = garden.current;
     const p = gd.plots[i];
     const pos = plotPos(wide)[i];
@@ -2267,7 +2885,10 @@ export default function App() {
         gd.flyFrom = { x: pos.x, y: pos.y - 40 };
         gd.flyAt = time.current;
         sparkleSound();
-        say("Yay! " + CROP_SAY[crop].charAt(0).toUpperCase() + CROP_SAY[crop].slice(1) + " for the tea party!", 1.5);
+        if (crop === "tea" && quest.current.step <= 1) {
+          quest.current.step = 1;
+          say("Yay! Tea leaves! Take them to the tea quest to dry!", 1.5);
+        } else say("Yay! " + CROP_SAY[crop].charAt(0).toUpperCase() + CROP_SAY[crop].slice(1) + " for the tea party!", 1.5);
       } else plotHint(gd, p);
     }
   };
@@ -2352,16 +2973,408 @@ export default function App() {
     else if (c.kind === "can") say("Plant some seeds first!", 1.5);
   };
 
+
+  // ---------- v1.2.0: pets, dishes, bathroom cleaning, tea quest ----------
+  const qcarry = useRef<Carry | null>(null);
+
+  const questDrying = () => quest.current.step === 2 && quest.current.dryingAt > -1 && time.current - quest.current.dryingAt < DRY_TIME;
+  const questBrewing = () => quest.current.step === 4 && quest.current.brewAt > -1 && time.current - quest.current.brewAt < BREW_TIME;
+
+  const advanceQuest = (to: number) => {
+    const q = quest.current;
+    if (q.step >= to) return;
+    q.step = to;
+    sparkleSound();
+  };
+
+  const questLayout = () =>
+    wide
+      ? {
+          trackerY: 74,
+          rack: { x: 175, y: 190 },
+          jar: { x: 400, y: 215 },
+          pot: { x: 650, y: 215 },
+          pile: { x: 400, y: 330 },
+          groundY: 270,
+        }
+      : {
+          trackerY: 108,
+          rack: { x: 200, y: 215 },
+          jar: { x: 105, y: 395 },
+          pot: { x: 295, y: 395 },
+          pile: { x: 200, y: 525 },
+          groundY: 470,
+        };
+
+  const questDrop = (what: string, x: number, y: number, tap: boolean) => {
+    const q = quest.current;
+    const L = questLayout();
+    const near = (p: { x: number; y: number }, r: number) => tap || Math.hypot(x - p.x, y - p.y) < r;
+    const hint = (msg: string) => {
+      note(420, 0, 0.12, 0.12, 360);
+      say(msg, 1.5);
+    };
+    if (what === "pile") {
+      if (q.step < 1) return hint("Grow tea in the garden and pick the leaves!");
+      if (q.step === 1) {
+        q.step = 2;
+        q.dryingAt = time.current;
+        note(700, 0, 0.1, 0.14, 900);
+        say("Hang the leaves to dry!", 1.5);
+        return;
+      }
+      if (q.step === 2) {
+        if (questDrying()) return hint("The leaves are drying in the sun!");
+        q.step = 3;
+        sparkleSound();
+        say("The tea is cured! Put it in the jar.", 1.5);
+        return;
+      }
+      if (q.step === 3) {
+        q.step = 4;
+        sparkleSound();
+        say("Into the jar! Now brew it in the teapot.", 1.5);
+        return;
+      }
+      if (q.step === 4) {
+        if (q.brewAt < 0) {
+          q.brewAt = time.current;
+          note(500, 0, 0.3, 0.12, 800);
+          say("Brewing the homegrown tea!", 1.5);
+        }
+        return;
+      }
+      return;
+    }
+    if (what === "rack") {
+      if (q.step === 1 && near(L.rack, 130)) {
+        q.step = 2;
+        q.dryingAt = time.current;
+        note(700, 0, 0.1, 0.14, 900);
+        say("Hang the leaves to dry!", 1.5);
+      } else if (q.step === 2 && !questDrying() && q.dryingAt > -1) {
+        q.step = 3;
+        sparkleSound();
+        say("The tea is cured! Put it in the jar.", 1.5);
+      }
+      return;
+    }
+    if (what === "jar") {
+      if (q.step === 2 && !questDrying() && near(L.jar, 110)) {
+        q.step = 3;
+        sparkleSound();
+        say("Into the jar! Now brew it in the teapot.", 1.5);
+      } else if (q.step === 3 && near(L.pot, 110)) {
+        q.step = 4;
+        q.brewAt = time.current;
+        note(500, 0, 0.3, 0.12, 800);
+        say("Brewing the homegrown tea!", 1.5);
+      }
+      return;
+    }
+    if (what === "pot") {
+      if (q.step === 3 && near(L.pot, 120)) {
+        q.step = 4;
+        q.brewAt = time.current;
+        note(500, 0, 0.3, 0.12, 800);
+        say("Brewing the homegrown tea!", 1.5);
+      }
+    }
+  };
+
+  const questDown = (e: PointerEvent<SVGSVGElement>) => {
+    startSound();
+    const p = scenePoint(e);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    const q = quest.current;
+    const L = questLayout();
+    const canPile = q.step >= 1 && q.step <= 4 && !(q.step === 4 && q.brewAt > -1) && !questDrying();
+    if (canPile && Math.hypot(p.x - L.pile.x, p.y - L.pile.y) < 70) {
+      qcarry.current = { kind: "pile", id: 0, x: p.x, y: p.y, startX: p.x, startY: p.y, moved: false, ox: 0, oy: 0 };
+      note(520, 0, 0.1, 0.15, 760);
+      return;
+    }
+    if (q.step === 3 && Math.hypot(p.x - L.jar.x, p.y - L.jar.y) < 60) {
+      qcarry.current = { kind: "jar", id: 0, x: p.x, y: p.y, startX: p.x, startY: p.y, moved: false, ox: 0, oy: 0 };
+      note(520, 0, 0.1, 0.15, 760);
+      return;
+    }
+    if (Math.hypot(p.x - L.rack.x, p.y - L.rack.y) < 110 && p.y < L.rack.y + 90) {
+      questDrop("rack", p.x, p.y, true);
+      return;
+    }
+    if (Math.hypot(p.x - L.jar.x, p.y - L.jar.y) < 60) {
+      questDrop("jar", p.x, p.y, true);
+      return;
+    }
+    if (Math.hypot(p.x - L.pot.x, p.y - L.pot.y) < 64) {
+      questDrop("pot", p.x, p.y, true);
+    }
+  };
+  const questMove = (e: PointerEvent<SVGSVGElement>) => {
+    const c = qcarry.current;
+    if (!c) return;
+    const p = scenePoint(e);
+    c.x = p.x;
+    c.y = p.y;
+    if (Math.hypot(p.x - c.startX, p.y - c.startY) > 10) c.moved = true;
+  };
+  const questUp = () => {
+    const c = qcarry.current;
+    qcarry.current = null;
+    if (!c) return;
+    if (!c.moved) {
+      questDrop(c.kind, c.x, c.y, true);
+      return;
+    }
+    const L = questLayout();
+    if (c.kind === "pile") {
+      if (Math.hypot(c.x - L.rack.x, c.y - L.rack.y) < 140) questDrop("rack", c.x, c.y, false);
+      else if (Math.hypot(c.x - L.jar.x, c.y - L.jar.y) < 100) questDrop("jar", c.x, c.y, false);
+      else if (Math.hypot(c.x - L.pot.x, c.y - L.pot.y) < 100) questDrop("pot", c.x, c.y, false);
+    } else if (c.kind === "jar") {
+      questDrop("jar", c.x, c.y, false);
+    }
+  };
+
+  // ----- pets -----
+  const petsCall = () => {
+    const P = pets.current;
+    const L = petsLayout(wide);
+    const hungry = P.pets.filter((p) => p.eating === null);
+    if (P.food > 0.05) {
+      const c = hungry.find((p) => p.kind === "cat");
+      if (c) c.tx = L.foodBowl.x - (wide ? 70 : 58);
+    }
+    if (P.water > 0.05) {
+      const d = hungry.find((p) => p.kind === "dog");
+      if (d) d.tx = L.waterBowl.x + (wide ? 70 : 58);
+    }
+    // If one bowl has something and the other is empty, both pets share it.
+    if (P.food > 0.05 && P.water <= 0.05) {
+      const d = hungry.find((p) => p.kind === "dog");
+      if (d) d.tx = L.foodBowl.x + (wide ? 70 : 58);
+    }
+    if (P.water > 0.05 && P.food <= 0.05) {
+      const c = hungry.find((p) => p.kind === "cat");
+      if (c) c.tx = L.waterBowl.x - (wide ? 70 : 58);
+    }
+  };
+
+  const petsUse = (item: string, target: "food" | "water" | null) => {
+    const P = pets.current;
+    const isWater = item === "pitcher";
+    const bowl = target ?? (isWater ? "water" : "food");
+    if (isWater !== (bowl === "water")) {
+      note(420, 0, 0.12, 0.12, 360);
+      say(isWater ? "Pour the water in the water bowl!" : "Put the food in the food bowl!", 1.5);
+      return;
+    }
+    if (bowl === "food") {
+      P.food = 1;
+      say(item === "fish" ? "Fish for the pets!" : item === "bone" ? "A yummy bone!" : "Food for the pets!", 1.5);
+    } else {
+      P.water = 1;
+      say("Fresh water!", 1.5);
+    }
+    note(620, 0, 0.16, 0.16, 920);
+    petsCall();
+  };
+
+  const petsDown = (e: PointerEvent<SVGSVGElement>) => {
+    startSound();
+    const p = scenePoint(e);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    const P = pets.current;
+    const L = petsLayout(wide);
+    for (const it of L.items) {
+      if (Math.hypot(p.x - it.x, p.y - L.trayY) < 52) {
+        qcarry.current = { kind: it.id, id: 0, x: p.x, y: p.y, startX: p.x, startY: p.y, moved: false, ox: 0, oy: 0 };
+        P.sel = it.id;
+        note(520, 0, 0.1, 0.15, 760);
+        return;
+      }
+    }
+    const bowl: "food" | "water" | null = Math.hypot(p.x - L.foodBowl.x, p.y - L.foodBowl.y) < 62 ? "food" : Math.hypot(p.x - L.waterBowl.x, p.y - L.waterBowl.y) < 62 ? "water" : null;
+    if (bowl) {
+      if (P.sel && ((P.sel === "pitcher") === (bowl === "water"))) petsUse(P.sel, bowl);
+      else if (bowl === "food" && P.food < 0.5) petsUse("kibble", "food");
+      else if (bowl === "water" && P.water < 0.5) petsUse("pitcher", "water");
+      else {
+        for (const pet of P.pets) pet.happyUntil = time.current + 1.5;
+        say("Yummy!", 1.5);
+      }
+      return;
+    }
+    for (const pet of P.pets) {
+      if (Math.abs(p.x - pet.x) < 60 && p.y > L.petY - 110 && p.y < L.petY + 60) {
+        pet.happyUntil = time.current + 1.6;
+        note(pet.kind === "cat" ? 900 : 420, 0, 0.2, 0.16, pet.kind === "cat" ? 1200 : 520);
+        say(pet.kind === "cat" ? "Meow! Purr, purr!" : "Woof, woof!", 1.5);
+      }
+    }
+  };
+  const petsUp = () => {
+    const c = qcarry.current;
+    qcarry.current = null;
+    if (!c) return;
+    const L = petsLayout(wide);
+    if (!c.moved) {
+      petsUse(c.kind, null);
+      return;
+    }
+    if (Math.hypot(c.x - L.foodBowl.x, c.y - L.foodBowl.y) < 80) petsUse(c.kind, "food");
+    else if (Math.hypot(c.x - L.waterBowl.x, c.y - L.waterBowl.y) < 80) petsUse(c.kind, "water");
+  };
+
+  // ----- dishes -----
+  const dishStep: Record<string, number> = { sponge: 0, rinse: 1, towel: 2, shelf: 3 };
+  const dishNextTool = (st: number) => ["sponge", "rinse", "towel", "shelf"][st];
+
+  const dishApply = (tool: string, i: number) => {
+    const D = dishes.current;
+    const dsh = D.dishes[i];
+    if (dsh.stage >= 4) return;
+    if (dishStep[tool] === dsh.stage) {
+      dsh.stage += 1;
+      dsh.changedAt = time.current;
+      if (tool === "sponge") {
+        const L = dishesLayout(wide);
+        for (let k = 0; k < 8; k++) D.bubbles.push({ x: L.dishPos[i].x + (Math.random() - 0.5) * 60, y: L.dishPos[i].y + (Math.random() - 0.5) * 30, r: 5 + Math.random() * 8, born: time.current });
+        note(300 + Math.random() * 200, 0, 0.1, 0.08);
+        say("Scrub, scrub! Bubbles!", 1.5);
+      } else if (tool === "rinse") {
+        note(900, 0, 0.25, 0.1, 1300);
+        say("Rinse, rinse!", 1.5);
+      } else if (tool === "towel") {
+        note(700, 0, 0.16, 0.14, 1000);
+        say("Dry, dry!", 1.5);
+      } else {
+        note(760, 0, 0.16, 0.18, 1140);
+        say("Put away!", 1.5);
+      }
+      if (D.doneAt < 0 && D.dishes.every((q) => q.stage >= 4)) {
+        D.doneAt = time.current;
+        cheer(0.3);
+        say("All clean! Sparkly dishes!", 1.5);
+        if (!D.nudged) {
+          D.nudged = true;
+          nudge("dishes", 2.6);
+        }
+      }
+      return;
+    }
+    // Wrong step: gently show what comes next, never a scolding.
+    note(420, 0, 0.12, 0.12, 360);
+    const nx = dishNextTool(dsh.stage);
+    D.sel = nx;
+    say(nx === "sponge" ? "Scrub it with the sponge!" : nx === "rinse" ? "Rinse it with water!" : nx === "towel" ? "Dry it with the towel!" : "Put it away on the shelf!", 1.5);
+  };
+
+  const dishAt = (x: number, y: number): number => {
+    const L = dishesLayout(wide);
+    let best = -1;
+    let bd = 58;
+    dishes.current.dishes.forEach((dsh, i) => {
+      if (dsh.stage >= 4) return;
+      const p = dsh.stage === 3 ? L.rackPos[i] : L.dishPos[i];
+      const dd = Math.hypot(x - p.x, y - p.y);
+      if (dd < bd) {
+        bd = dd;
+        best = i;
+      }
+    });
+    return best;
+  };
+
+  const dishesDown = (e: PointerEvent<SVGSVGElement>) => {
+    startSound();
+    const p = scenePoint(e);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    const D = dishes.current;
+    if (D.doneAt >= 0) return;
+    const L = dishesLayout(wide);
+    for (const tl of L.tools) {
+      if (Math.hypot(p.x - tl.x, p.y - tl.y) < 50) {
+        qcarry.current = { kind: tl.id, id: 0, x: p.x, y: p.y, startX: p.x, startY: p.y, moved: false, ox: 0, oy: 0 };
+        note(520, 0, 0.1, 0.15, 760);
+        return;
+      }
+    }
+    const i = dishAt(p.x, p.y);
+    if (i >= 0) {
+      const dsh = D.dishes[i];
+      const nx = dishNextTool(dsh.stage);
+      if (D.sel && dishStep[D.sel] === dsh.stage) dishApply(D.sel, i);
+      else dishApply(nx, i);
+    }
+  };
+  const dishesUp = () => {
+    const c = qcarry.current;
+    qcarry.current = null;
+    if (!c) return;
+    const D = dishes.current;
+    D.sel = c.kind;
+    if (c.moved) {
+      const i = dishAt(c.x, c.y);
+      if (i >= 0) dishApply(c.kind, i);
+      else {
+        const L = dishesLayout(wide);
+        if (c.kind === "shelf" && c.x > L.shelf.x && c.x < L.shelf.x + L.shelf.w && c.y > L.shelf.y && c.y < L.shelf.y + L.shelf.h) {
+          const j = D.dishes.findIndex((q) => q.stage === 3);
+          if (j >= 0) dishApply("shelf", j);
+        }
+      }
+      return;
+    }
+    // Tap a tool: use it on the next dish that needs it.
+    const j = D.dishes.findIndex((q) => q.stage === dishStep[c.kind]);
+    if (j >= 0) dishApply(c.kind, j);
+    else {
+      const k = D.dishes.findIndex((q) => q.stage < 4);
+      if (k >= 0) dishApply(c.kind, k);
+    }
+  };
+
   const go = (s: Screen) => {
     drag.current = null;
     carry.current = null;
     startSound();
     note(s === "home" ? 700 : 560, 0, 0.14, 0.16, s === "home" ? 480 : 820);
-    if (s === "bath" && (!bath.current || bath.current.doneAt >= 0)) bath.current = makeBath(wide);
+    if (s === "bath" && (!bath.current || bath.current.doneAt >= 0)) {
+      bath.current = makeBath(wide);
+      bathTool.current = "sponge";
+      bathFx.current = [];
+      bathNudged.current = false;
+    }
     if (s === "toys" && (!toys.current || toys.current.doneAt >= 0)) toys.current = makeToys(wide);
     if (s === "puzzle") puzzle.current = makePuzzle(wide, puzzleNext.current);
     gcarry.current = null;
+    qcarry.current = null;
+    // v1.2.0: leaving the garden after gardening gets a real-life nudge.
+    if (screenRef.current === "garden" && s !== "garden" && gardenWorked.current) {
+      gardenWorked.current = false;
+      nudge("garden", 2.2);
+    }
     if (s === "garden") say("Let's go to the garden!", 1.4);
+    if (s === "pets") say("Let's feed the cat and dog!", 1.4);
+    if (s === "quest") say("Tea quest! Let's make tea from the garden!", 1.4);
+    if (s === "dishes") {
+      if (dishes.current.doneAt >= 0) dishes.current = makeDishes();
+      say("Let's wash the dishes!", 1.4);
+    }
     if (s === "tea") {
       say("Let's have tea!", 1.4);
       guests.current[0].happyUntil = time.current + 2;
@@ -2445,12 +3458,19 @@ export default function App() {
 
   const bathDone = (b: BathState) => b.spots.every((s) => s.clean >= 1) && b.things.every((th) => th.placed);
 
-  const scrub = (x: number, y: number) => {
+  // v1.2.0: which dirt each cleaning tool can clean. The sponge still cleans everything, as before.
+  const toolCleans = (tool: string, surf: number) => {
+    if (tool === "cloth") return surf === 0;
+    if (tool === "mop") return surf === 3;
+    return true;
+  };
+
+  const scrub = (x: number, y: number, tool: string = "sponge") => {
     const b = bath.current;
     if (!b) return;
     let cleaned = false;
     for (const s of b.spots) {
-      if (s.clean >= 1) continue;
+      if (s.clean >= 1 || !toolCleans(tool, s.surf)) continue;
       const dx = (x - s.x) / (s.rx + 34);
       const dy = (y - s.y) / (s.ry + 34);
       if (dx * dx + dy * dy < 1) {
@@ -2460,6 +3480,11 @@ export default function App() {
           note(1200, 0, 0.25, 0.12, 1800);
         }
       }
+    }
+    if (tool !== "sponge") {
+      if (bathFx.current.length < 40 && Math.random() < 0.7) bathFx.current.push({ x: x + (Math.random() - 0.5) * 40, y: y + (Math.random() - 0.5) * 30, r: 4 + Math.random() * 6, born: t });
+      if (cleaned && Math.random() < 0.12) note(300 + Math.random() * 200, 0, 0.06, 0.05);
+      return;
     }
     if (b.bubbles.length < 40 && Math.random() < 0.8) {
       b.bubbles.push({ x: x + (Math.random() - 0.5) * 50, y: y + (Math.random() - 0.5) * 36, r: 5 + Math.random() * 9, born: t });
@@ -2473,6 +3498,10 @@ export default function App() {
       b.doneAt = t;
       sparkleSound();
       say("All clean! Sparkly!", 1.5);
+      if (!bathNudged.current) {
+        bathNudged.current = true;
+        nudge("bath", 2.6);
+      }
     }
   };
 
@@ -2495,8 +3524,17 @@ export default function App() {
           return;
         }
       }
-      carry.current = { kind: "sponge", id: 0, x: p.x, y: p.y, startX: p.x, startY: p.y, moved: false, ox: 0, oy: 0 };
-      scrub(p.x, p.y);
+      for (const tl of bathTools(wide)) {
+        if (Math.hypot(p.x - tl.x, p.y - tl.y) < 40) {
+          bathTool.current = tl.id;
+          carry.current = { kind: tl.id, id: 0, x: p.x, y: p.y, startX: p.x, startY: p.y, moved: false, ox: 0, oy: 0 };
+          note(520, 0, 0.1, 0.15, 760);
+          return;
+        }
+      }
+      const bt = bathTool.current;
+      carry.current = { kind: bt, id: 0, x: p.x, y: p.y, startX: p.x, startY: p.y, moved: false, ox: 0, oy: 0 };
+      scrub(p.x, p.y, bt);
       return;
     }
     if (screen === "toys") {
@@ -2534,7 +3572,7 @@ export default function App() {
     c.x = p.x;
     c.y = p.y;
     if (Math.hypot(p.x - c.startX, p.y - c.startY) > 10) c.moved = true;
-    if (c.kind === "sponge") scrub(p.x, p.y);
+    if (c.kind === "sponge" || c.kind === "cloth" || c.kind === "mop") scrub(p.x, p.y, c.kind);
     if (c.kind === "thing" && bath.current) {
       const th = bath.current.things[c.id];
       th.x = p.x + c.ox;
@@ -2571,7 +3609,21 @@ export default function App() {
     carry.current = null;
     if (!c) return;
     const p = scenePoint(e);
-    if (c.kind === "sponge") {
+    if (c.kind === "sponge" || c.kind === "cloth" || c.kind === "mop") {
+      // A tap on a cleaning tool picks it; a tap elsewhere with it cleans the nearest dirt it can clean.
+      if (!c.moved && bathTools(wide).some((tl) => Math.hypot(c.startX - tl.x, c.startY - tl.y) < 40)) {
+        bathTool.current = c.kind;
+        return;
+      }
+      if (!c.moved && bath.current) {
+        const b = bath.current;
+        let best: BathSpot | null = null;
+        for (const sp of b.spots) if (sp.clean < 1 && toolCleans(c.kind, sp.surf) && (!best || Math.hypot(sp.x - p.x, sp.y - p.y) < Math.hypot(best.x - p.x, best.y - p.y))) best = sp;
+        if (best && Math.hypot(best.x - p.x, best.y - p.y) < 90) {
+          best.clean = 1;
+          note(1200, 0, 0.25, 0.12, 1800);
+        }
+      }
       checkBathDone();
       return;
     }
@@ -2656,22 +3708,26 @@ export default function App() {
   if (screen === "home") {
     const spots: { s: Screen; x: number; y: number }[] = wide
       ? [
-          { s: "tea", x: 150, y: 122 },
-          { s: "dress", x: 400, y: 122 },
-          { s: "garden", x: 650, y: 122 },
-          { s: "bath", x: 150, y: 284 },
-          { s: "toys", x: 400, y: 284 },
-          { s: "puzzle", x: 650, y: 284 },
+          { s: "tea", x: 110, y: 122 },
+          { s: "dress", x: 303, y: 122 },
+          { s: "garden", x: 497, y: 122 },
+          { s: "pets", x: 690, y: 122 },
+          { s: "bath", x: 110, y: 284 },
+          { s: "toys", x: 303, y: 284 },
+          { s: "puzzle", x: 497, y: 284 },
+          { s: "dishes", x: 690, y: 284 },
         ]
       : [
-          { s: "tea", x: 110, y: 140 },
-          { s: "dress", x: 290, y: 140 },
-          { s: "garden", x: 110, y: 330 },
-          { s: "bath", x: 290, y: 330 },
-          { s: "toys", x: 110, y: 520 },
-          { s: "puzzle", x: 290, y: 520 },
+          { s: "tea", x: 110, y: 118 },
+          { s: "dress", x: 290, y: 118 },
+          { s: "garden", x: 110, y: 256 },
+          { s: "bath", x: 290, y: 256 },
+          { s: "toys", x: 110, y: 394 },
+          { s: "puzzle", x: 290, y: 394 },
+          { s: "pets", x: 110, y: 532 },
+          { s: "dishes", x: 290, y: 532 },
         ];
-    const R = wide ? 64 : 72;
+    const R = wide ? 60 : 58;
     const icon = (s: Screen): ReactNode => {
       if (s === "tea")
         return (
@@ -2712,6 +3768,8 @@ export default function App() {
             <Teddy fixed={true} t={t} />
           </g>
         );
+      if (s === "pets") return <PetsIcon />;
+      if (s === "dishes") return <DishesIcon />;
       return (
         <g stroke={INK} strokeWidth={2.5} strokeLinejoin="round">
           <path d="M -36 -36 L -4 -36 Q -4 -50 8 -50 Q 20 -50 20 -36 L 36 -36 L 36 -4 Q 50 -4 50 8 Q 50 20 36 20 L 36 36 L -36 36 Z" fill="#B79CF2" />
@@ -2721,10 +3779,10 @@ export default function App() {
         </g>
       );
     };
-    const fills: Record<string, string> = { tea: "#FFE0EC", dress: "#EDE6FF", bath: "#DDF3FF", toys: "#FFF0CC", puzzle: "#DFF5E4", garden: "#DDF5D0" };
+    const fills: Record<string, string> = { tea: "#FFE0EC", dress: "#EDE6FF", bath: "#DDF3FF", toys: "#FFF0CC", puzzle: "#DFF5E4", garden: "#DDF5D0", pets: "#FFE8CC", dishes: "#DDF0FF" };
     return (
       <div style={wrapStyle}>
-        <svg viewBox={"0 0 " + W + " " + H} role="application" aria-label="Sunni's Tea Party. Pick a game: tea party, dress up, garden, bathroom, toy hospital, or puzzles." style={svgStyle}>
+        <svg viewBox={"0 0 " + W + " " + H} role="application" aria-label="Sunni's Tea Party. Pick a game: tea party, dress up, garden, pets, bathroom, toy hospital, puzzles, or dishes." style={svgStyle}>
           <rect width={W} height={H} fill="#FFF3E6" />
           {Array.from({ length: 40 }, (_, i) => (
             <path key={i} d={i % 2 ? HEART : STAR} transform={"translate(" + (((i * 83) % W) + 8) + " " + (((i * 47) % H) + 10) + ") scale(0.55)"} fill={i % 2 ? "#FFE0D2" : "#FFE6B8"} />
@@ -2747,6 +3805,22 @@ export default function App() {
             </g>
           ))}
           {muteBtn(W - 30, 30)}
+        {nudgeRef.current && t - nudgeRef.current.at < 6 && t >= nudgeRef.current.at && (
+          <g data-nudge={nudgeRef.current.kind} transform={"translate(" + W / 2 + " " + (screen === "tea" ? (wide ? 150 : 300) : H / 2) + ") scale(" + (wide ? 0.9 : 1) + ")"} pointerEvents="none">
+            <rect x={-180} y={-62} width={360} height={124} rx={34} fill="#FFFFFF" fillOpacity={0.95} stroke="#FF5C8D" strokeWidth={5} />
+            <g transform="translate(-124 8)"><GrownUpArt /></g>
+            <g transform="translate(-72 8)"><KidArt /></g>
+            <g transform="translate(-8 0)">
+              <path d={HEART} transform="scale(1.3)" fill="#FF8FB8" stroke="#E85C8A" strokeWidth={2} />
+            </g>
+            <circle cx={92} cy={0} r={44} fill="#FFF3E6" stroke="#F2B48C" strokeWidth={3} />
+            <NudgeIcon kind={nudgeRef.current.kind} />
+            <g transform="translate(92 -44) scale(0.9)">
+              <circle r={15} fill="#5FB35A" stroke="#FFFFFF" strokeWidth={3} />
+              <path d="M -7 1 L -2 6 L 8 -5" fill="none" stroke="#FFFFFF" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
+            </g>
+          </g>
+        )}
         </svg>
       </div>
     );
@@ -2864,6 +3938,22 @@ export default function App() {
             </g>
           </g>
           {homeBtn(wide ? 440 : 46, wide ? 352 : 50, 28)}
+        {nudgeRef.current && t - nudgeRef.current.at < 6 && t >= nudgeRef.current.at && (
+          <g data-nudge={nudgeRef.current.kind} transform={"translate(" + W / 2 + " " + (screen === "tea" ? (wide ? 150 : 300) : H / 2) + ") scale(" + (wide ? 0.9 : 1) + ")"} pointerEvents="none">
+            <rect x={-180} y={-62} width={360} height={124} rx={34} fill="#FFFFFF" fillOpacity={0.95} stroke="#FF5C8D" strokeWidth={5} />
+            <g transform="translate(-124 8)"><GrownUpArt /></g>
+            <g transform="translate(-72 8)"><KidArt /></g>
+            <g transform="translate(-8 0)">
+              <path d={HEART} transform="scale(1.3)" fill="#FF8FB8" stroke="#E85C8A" strokeWidth={2} />
+            </g>
+            <circle cx={92} cy={0} r={44} fill="#FFF3E6" stroke="#F2B48C" strokeWidth={3} />
+            <NudgeIcon kind={nudgeRef.current.kind} />
+            <g transform="translate(92 -44) scale(0.9)">
+              <circle r={15} fill="#5FB35A" stroke="#FFFFFF" strokeWidth={3} />
+              <path d="M -7 1 L -2 6 L 8 -5" fill="none" stroke="#FFFFFF" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
+            </g>
+          </g>
+        )}
         </svg>
       </div>
     );
@@ -2938,6 +4028,12 @@ export default function App() {
           <path d={"M 0 " + floorY + " L " + W + " " + floorY} stroke="#E7B4CE" strokeWidth={4} />
           {dirt(3)}
 
+          {/* toilet (v1.2.0) */}
+          <g data-toilet="1" transform={"translate(" + toiletPos(wide).x + " " + toiletPos(wide).y + ")"}>
+            <ToiletArt />
+          </g>
+          {dirt(4)}
+
           {/* towel rail */}
           {!wide && (
             <g stroke={INK} strokeWidth={3} strokeLinecap="round">
@@ -2998,25 +4094,44 @@ export default function App() {
             })}
 
           {!done && (
+            <g data-btools="1">
+              {bathTools(wide).map((tl) => {
+                const held = c !== null && c.kind === tl.id && Math.hypot(c.x - tl.x, c.y - tl.y) > 12;
+                const on = bathTool.current === tl.id;
+                return (
+                  <g key={tl.id} data-btool={tl.id} transform={"translate(" + tl.x + " " + tl.y + ")"} opacity={held ? 0.3 : 1}>
+                    <circle r={36} cy={3} fill="#F0C9A8" />
+                    <circle r={34} fill="#FFFFFF" stroke={on ? "#FF5C8D" : "#F2B48C"} strokeWidth={on ? 5 : 3} />
+                    <g transform="scale(0.72)">{tl.id === "sponge" ? <SpongeArt /> : tl.id === "cloth" ? <ClothArt /> : <MopArt />}</g>
+                  </g>
+                );
+              })}
+            </g>
+          )}
+          {bathFx.current
+            .filter((bb) => t - bb.born < 1.0)
+            .map((bb, i) => {
+              const age = t - bb.born;
+              return <path key={"fx" + i} d={SPARK} transform={"translate(" + bb.x + " " + (bb.y - age * 18) + ") scale(0.45)"} fill="#FFFFFF" opacity={0.9 * (1 - age)} pointerEvents="none" />;
+            })}
+
+          {!done && c && (c.kind === "sponge" || c.kind === "cloth" || c.kind === "mop") && (
             <g
               data-sponge="1"
-              transform={"translate(" + (c && c.kind === "sponge" ? c.x : sponge.x) + " " + (c && c.kind === "sponge" ? c.y : sponge.y) + ") rotate(" + (c && c.kind === "sponge" ? -12 : 0) + ") scale(1.05)"}
+              transform={"translate(" + (c ? c.x : sponge.x) + " " + (c ? c.y : sponge.y) + ") rotate(-12) scale(1.05)"}
               pointerEvents="none"
             >
-              <SpongeArt />
+              {c && c.kind === "cloth" ? <ClothArt /> : c && c.kind === "mop" ? <MopArt /> : bathTool.current === "sponge" || !c ? <SpongeArt /> : bathTool.current === "cloth" ? <ClothArt /> : <MopArt />}
             </g>
           )}
-          {!done && !(c && c.kind === "sponge") && (
-            <g pointerEvents="none" opacity={0.7}>
-              <circle cx={sponge.x} cy={sponge.y} r={40 + 3 * Math.sin(t * 4)} fill="none" stroke="#F2B93B" strokeWidth={3} strokeDasharray="7 7" />
-            </g>
-          )}
+
 
           {done && (
             <g pointerEvents="none">
               <Sparkles x={mirror.x + mirror.w / 2} y={mirror.y + mirror.h / 2} t={t} n={8} spread={70} />
               <Sparkles x={sink.x + 84} y={sink.y + 20} t={t + 0.4} n={7} spread={70} />
               <Sparkles x={tub.x + tub.w / 2} y={tub.y + 60} t={t + 0.8} n={10} spread={120} />
+              <Sparkles x={toiletPos(wide).x} y={toiletPos(wide).y - 10} t={t + 1.2} n={6} spread={50} />
             </g>
           )}
           {done && t - b.doneAt > 3.2 && (
@@ -3040,6 +4155,22 @@ export default function App() {
           )}
           {homeBtn(38, 38, 27)}
           {muteBtn(W - 30, 32)}
+        {nudgeRef.current && t - nudgeRef.current.at < 6 && t >= nudgeRef.current.at && (
+          <g data-nudge={nudgeRef.current.kind} transform={"translate(" + W / 2 + " " + (screen === "tea" ? (wide ? 150 : 300) : H / 2) + ") scale(" + (wide ? 0.9 : 1) + ")"} pointerEvents="none">
+            <rect x={-180} y={-62} width={360} height={124} rx={34} fill="#FFFFFF" fillOpacity={0.95} stroke="#FF5C8D" strokeWidth={5} />
+            <g transform="translate(-124 8)"><GrownUpArt /></g>
+            <g transform="translate(-72 8)"><KidArt /></g>
+            <g transform="translate(-8 0)">
+              <path d={HEART} transform="scale(1.3)" fill="#FF8FB8" stroke="#E85C8A" strokeWidth={2} />
+            </g>
+            <circle cx={92} cy={0} r={44} fill="#FFF3E6" stroke="#F2B48C" strokeWidth={3} />
+            <NudgeIcon kind={nudgeRef.current.kind} />
+            <g transform="translate(92 -44) scale(0.9)">
+              <circle r={15} fill="#5FB35A" stroke="#FFFFFF" strokeWidth={3} />
+              <path d="M -7 1 L -2 6 L 8 -5" fill="none" stroke="#FFFFFF" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
+            </g>
+          </g>
+        )}
         </svg>
       </div>
     );
@@ -3151,6 +4282,22 @@ export default function App() {
             })}
           {homeBtn(38, 38, 27)}
           {muteBtn(W - 30, 32)}
+        {nudgeRef.current && t - nudgeRef.current.at < 6 && t >= nudgeRef.current.at && (
+          <g data-nudge={nudgeRef.current.kind} transform={"translate(" + W / 2 + " " + (screen === "tea" ? (wide ? 150 : 300) : H / 2) + ") scale(" + (wide ? 0.9 : 1) + ")"} pointerEvents="none">
+            <rect x={-180} y={-62} width={360} height={124} rx={34} fill="#FFFFFF" fillOpacity={0.95} stroke="#FF5C8D" strokeWidth={5} />
+            <g transform="translate(-124 8)"><GrownUpArt /></g>
+            <g transform="translate(-72 8)"><KidArt /></g>
+            <g transform="translate(-8 0)">
+              <path d={HEART} transform="scale(1.3)" fill="#FF8FB8" stroke="#E85C8A" strokeWidth={2} />
+            </g>
+            <circle cx={92} cy={0} r={44} fill="#FFF3E6" stroke="#F2B48C" strokeWidth={3} />
+            <NudgeIcon kind={nudgeRef.current.kind} />
+            <g transform="translate(92 -44) scale(0.9)">
+              <circle r={15} fill="#5FB35A" stroke="#FFFFFF" strokeWidth={3} />
+              <path d="M -7 1 L -2 6 L 8 -5" fill="none" stroke="#FFFFFF" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
+            </g>
+          </g>
+        )}
         </svg>
       </div>
     );
@@ -3266,11 +4413,441 @@ export default function App() {
           )}
           {homeBtn(38, wide ? 38 : 36, 27)}
           {muteBtn(W - 30, wide ? 32 : 36)}
+        {nudgeRef.current && t - nudgeRef.current.at < 6 && t >= nudgeRef.current.at && (
+          <g data-nudge={nudgeRef.current.kind} transform={"translate(" + W / 2 + " " + (screen === "tea" ? (wide ? 150 : 300) : H / 2) + ") scale(" + (wide ? 0.9 : 1) + ")"} pointerEvents="none">
+            <rect x={-180} y={-62} width={360} height={124} rx={34} fill="#FFFFFF" fillOpacity={0.95} stroke="#FF5C8D" strokeWidth={5} />
+            <g transform="translate(-124 8)"><GrownUpArt /></g>
+            <g transform="translate(-72 8)"><KidArt /></g>
+            <g transform="translate(-8 0)">
+              <path d={HEART} transform="scale(1.3)" fill="#FF8FB8" stroke="#E85C8A" strokeWidth={2} />
+            </g>
+            <circle cx={92} cy={0} r={44} fill="#FFF3E6" stroke="#F2B48C" strokeWidth={3} />
+            <NudgeIcon kind={nudgeRef.current.kind} />
+            <g transform="translate(92 -44) scale(0.9)">
+              <circle r={15} fill="#5FB35A" stroke="#FFFFFF" strokeWidth={3} />
+              <path d="M -7 1 L -2 6 L 8 -5" fill="none" stroke="#FFFFFF" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
+            </g>
+          </g>
+        )}
         </svg>
       </div>
     );
   }
 
+
+
+  if (screen === "pets") {
+    const P = pets.current;
+    const L = petsLayout(wide);
+    const qc = qcarry.current;
+    const itemArt = (id: string): ReactNode => (id === "kibble" ? <KibbleArt /> : id === "fish" ? <FishFoodArt /> : id === "bone" ? <BoneArt /> : <PitcherArt />);
+    return (
+      <div style={wrapStyle}>
+        <svg
+          viewBox={"0 0 " + W + " " + H}
+          role="application"
+          aria-label="Pets. Pick food or water and fill the bowls. The cat and dog come and eat."
+          data-screen="pets"
+          onPointerDown={petsDown}
+          onPointerMove={questMove}
+          onPointerUp={petsUp}
+          onPointerCancel={() => {
+            qcarry.current = null;
+          }}
+          style={svgStyle}
+        >
+          <rect width={W} height={H} fill="#FFEFD9" />
+          <rect y={L.floorY} width={W} height={H - L.floorY} fill="#F2C99A" />
+          <path d={"M 0 " + L.floorY + " L " + W + " " + L.floorY} stroke="#DDA974" strokeWidth={4} />
+          {/* window */}
+          <g stroke={INK} strokeWidth={3}>
+            <rect x={W / 2 - 60} y={wide ? 30 : 80} width={120} height={90} rx={12} fill="#CFEAFA" />
+            <path d={"M " + W / 2 + " " + (wide ? 30 : 80) + " L " + W / 2 + " " + (wide ? 120 : 170) + " M " + (W / 2 - 60) + " " + (wide ? 75 : 125) + " L " + (W / 2 + 60) + " " + (wide ? 75 : 125)} />
+          </g>
+          {/* rug */}
+          <ellipse cx={W / 2} cy={L.floorY + (wide ? 30 : 50)} rx={wide ? 260 : 170} ry={wide ? 26 : 40} fill="#FFD3E3" stroke="#F2A8C4" strokeWidth={3} />
+
+          {P.pets.map((pet) => {
+            const face = pet.kind === "cat" ? 1 : -1;
+            const eating = pet.eating !== null;
+            const happy = t < pet.happyUntil;
+            return (
+              <g key={pet.kind} data-pet={pet.kind} data-eating={eating ? pet.eating : "no"} data-happy={happy ? "yes" : "no"} transform={"translate(" + pet.x + " " + (L.petY + (happy && !eating ? -6 * Math.abs(Math.sin(t * 7)) : 0)) + ")"}>
+                <ellipse cy={50} rx={46} ry={8} fill="#000000" opacity={0.08} />
+                <PetArt kind={pet.kind} t={t} eating={eating} happy={happy} face={face} />
+              </g>
+            );
+          })}
+
+          <g data-bowl="food" data-level={P.food.toFixed(2)} transform={"translate(" + L.foodBowl.x + " " + L.foodBowl.y + ")"}>
+            <circle r={58} fill="transparent" />
+            <PetBowlArt kind="food" level={P.food} />
+          </g>
+          <g data-bowl="water" data-level={P.water.toFixed(2)} transform={"translate(" + L.waterBowl.x + " " + L.waterBowl.y + ")"}>
+            <circle r={58} fill="transparent" />
+            <PetBowlArt kind="water" level={P.water} />
+          </g>
+
+          {P.hearts.map((h, i) => {
+            const a = t - h.born;
+            if (a < 0) return null;
+            return <path key={i} d={HEART} transform={"translate(" + h.x + " " + (h.y - a * 30) + ") scale(1.1)"} fill="#FF5C8D" opacity={1 - a / 2} pointerEvents="none" />;
+          })}
+
+          {/* tray */}
+          <rect x={wide ? 60 : 10} y={L.trayY - 52} width={wide ? 680 : 380} height={104} rx={26} fill="#FFF6E6" stroke="#E0AC72" strokeWidth={3} />
+          {L.items.map((it) => {
+            const held = qc !== null && qc.kind === it.id;
+            const on = P.sel === it.id;
+            return (
+              <g key={it.id} data-petitem={it.id} role="button" aria-label={it.id} transform={"translate(" + it.x + " " + L.trayY + ")"} opacity={held ? 0.3 : 1} style={{ cursor: "grab" }}>
+                <circle r={54} fill="transparent" />
+                <circle r={44} cy={4} fill="#F0C9A8" />
+                <circle r={44} fill="#FFFFFF" stroke={on ? "#FF5C8D" : "#F2B48C"} strokeWidth={on ? 5 : 3} />
+                <g transform="scale(1.05)">{itemArt(it.id)}</g>
+              </g>
+            );
+          })}
+          {qc && (
+            <g transform={"translate(" + qc.x + " " + (qc.y - 26) + ") scale(1.3)"} pointerEvents="none">
+              {itemArt(qc.kind)}
+            </g>
+          )}
+          {homeBtn(38, 38, 27)}
+          {muteBtn(W - 30, 36)}
+        {nudgeRef.current && t - nudgeRef.current.at < 6 && t >= nudgeRef.current.at && (
+          <g data-nudge={nudgeRef.current.kind} transform={"translate(" + W / 2 + " " + (screen === "tea" ? (wide ? 150 : 300) : H / 2) + ") scale(" + (wide ? 0.9 : 1) + ")"} pointerEvents="none">
+            <rect x={-180} y={-62} width={360} height={124} rx={34} fill="#FFFFFF" fillOpacity={0.95} stroke="#FF5C8D" strokeWidth={5} />
+            <g transform="translate(-124 8)"><GrownUpArt /></g>
+            <g transform="translate(-72 8)"><KidArt /></g>
+            <g transform="translate(-8 0)">
+              <path d={HEART} transform="scale(1.3)" fill="#FF8FB8" stroke="#E85C8A" strokeWidth={2} />
+            </g>
+            <circle cx={92} cy={0} r={44} fill="#FFF3E6" stroke="#F2B48C" strokeWidth={3} />
+            <NudgeIcon kind={nudgeRef.current.kind} />
+            <g transform="translate(92 -44) scale(0.9)">
+              <circle r={15} fill="#5FB35A" stroke="#FFFFFF" strokeWidth={3} />
+              <path d="M -7 1 L -2 6 L 8 -5" fill="none" stroke="#FFFFFF" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
+            </g>
+          </g>
+        )}
+        </svg>
+      </div>
+    );
+  }
+
+  if (screen === "dishes") {
+    const D = dishes.current;
+    const L = dishesLayout(wide);
+    const qc = qcarry.current;
+    const done = D.doneAt >= 0;
+    const posOf = (i: number) => {
+      const st = D.dishes[i].stage;
+      return st >= 4 ? L.shelfPos[i] : st === 3 ? L.rackPos[i] : L.dishPos[i];
+    };
+    return (
+      <div style={wrapStyle}>
+        <svg
+          viewBox={"0 0 " + W + " " + H}
+          role="application"
+          aria-label="Dishes. Scrub with bubbles, rinse, dry, and put away."
+          data-screen="dishes"
+          data-done={done ? "yes" : "no"}
+          onPointerDown={dishesDown}
+          onPointerMove={questMove}
+          onPointerUp={dishesUp}
+          onPointerCancel={() => {
+            qcarry.current = null;
+          }}
+          style={svgStyle}
+        >
+          <rect width={W} height={H} fill="#EAF6FF" />
+          {Array.from({ length: Math.ceil(W / 40) * 12 }, (_, i) => (
+            <rect key={i} x={(i % Math.ceil(W / 40)) * 40 + 1} y={Math.floor(i / Math.ceil(W / 40)) * 40 + 1} width={38} height={38} rx={4} fill="#F2FAFF" stroke="#D6ECF9" strokeWidth={1.5} />
+          ))}
+          {/* shelf */}
+          <g data-shelf="1" stroke={INK} strokeWidth={3} strokeLinejoin="round">
+            <rect x={L.shelf.x} y={L.shelf.y} width={L.shelf.w} height={L.shelf.h} rx={10} fill="#F3DDB5" />
+            <rect x={L.shelf.x + 10} y={L.shelf.y + 10} width={L.shelf.w - 20} height={L.shelf.h - 20} rx={6} fill="#FFF1D6" />
+            {wide ? <path d={"M " + (L.shelf.x + 10) + " " + (L.shelf.y + L.shelf.h / 2) + " L " + (L.shelf.x + L.shelf.w - 10) + " " + (L.shelf.y + L.shelf.h / 2)} stroke="#D9B27A" strokeWidth={5} /> : null}
+          </g>
+          {/* sink */}
+          <g stroke={INK} strokeWidth={3} strokeLinejoin="round">
+            <path d={"M " + (L.sink.x + L.sink.w / 2) + " " + (L.sink.y + 4) + " L " + (L.sink.x + L.sink.w / 2) + " " + (L.sink.y - 30) + " Q " + (L.sink.x + L.sink.w / 2) + " " + (L.sink.y - 44) + " " + (L.sink.x + L.sink.w / 2 - 18) + " " + (L.sink.y - 40)} fill="none" stroke="#9FB3CC" strokeWidth={8} />
+            <rect x={L.sink.x} y={L.sink.y} width={L.sink.w} height={L.sink.h} rx={22} fill="#FFFFFF" />
+            <rect x={L.sink.x + 16} y={L.sink.y + 16} width={L.sink.w - 32} height={L.sink.h - 32} rx={16} fill="#CFEAFA" />
+          </g>
+          {/* drying rack */}
+          <g stroke={INK} strokeWidth={3} strokeLinejoin="round">
+            <rect x={L.rack.x} y={L.rack.y} width={L.rack.w} height={L.rack.h} rx={12} fill="#FFFFFF" fillOpacity={0.55} stroke="#9FB3CC" />
+            {Array.from({ length: 6 }, (_, k) => (
+              <path key={k} d={"M " + (L.rack.x + 14 + k * ((L.rack.w - 28) / 5)) + " " + (L.rack.y + 8) + " L " + (L.rack.x + 14 + k * ((L.rack.w - 28) / 5)) + " " + (L.rack.y + L.rack.h - 8)} stroke="#C9D6E8" strokeWidth={2} />
+            ))}
+          </g>
+
+          {D.dishes.map((dsh, i) => {
+            const p = posOf(i);
+            return (
+              <g key={i} data-dish={i} data-stage={dsh.stage} transform={"translate(" + p.x + " " + p.y + ") scale(" + (dsh.kind === "plate" ? 1.15 : 1.25) + ")"} style={{ cursor: "pointer" }}>
+                <circle r={40} fill="transparent" />
+                <DishArt kind={dsh.kind} stage={dsh.stage} />
+              </g>
+            );
+          })}
+
+          {D.bubbles
+            .filter((bb) => t - bb.born < 1.6)
+            .map((bb, i) => {
+              const age = t - bb.born;
+              return <circle key={i} cx={bb.x + Math.sin(age * 5 + i) * 4} cy={bb.y - age * 26} r={bb.r * (1 - age * 0.25)} fill="#FFFFFF" fillOpacity={0.6 * (1 - age / 1.6)} stroke="#BFE0F5" strokeWidth={2} pointerEvents="none" />;
+            })}
+
+          {/* tools */}
+          <rect x={wide ? 60 : 10} y={L.tools[0].y - 54} width={wide ? 680 : 380} height={108} rx={26} fill="#FFF6E6" stroke="#E0AC72" strokeWidth={3} />
+          {L.tools.map((tl, k) => {
+            const held = qc !== null && qc.kind === tl.id;
+            const nextStage = k;
+            const needed = !done && D.dishes.some((q) => q.stage === nextStage);
+            const on = D.sel === tl.id;
+            return (
+              <g key={tl.id} data-dtool={tl.id} role="button" aria-label={tl.id} transform={"translate(" + tl.x + " " + tl.y + ")"} opacity={held ? 0.3 : 1} style={{ cursor: "grab" }}>
+                <circle r={54} fill="transparent" />
+                {needed && !on && <circle r={48} fill="#FFF3B8" opacity={0.45 + 0.3 * Math.sin(t * 6)} />}
+                <circle r={44} cy={4} fill="#F0C9A8" />
+                <circle r={44} fill="#FFFFFF" stroke={on ? "#FF5C8D" : "#F2B48C"} strokeWidth={on ? 5 : 3} />
+                <g transform="scale(1.05)">
+                  <DishToolArt id={tl.id} />
+                </g>
+              </g>
+            );
+          })}
+          {qc && (
+            <g transform={"translate(" + qc.x + " " + (qc.y - 26) + ") scale(1.3)"} pointerEvents="none">
+              <DishToolArt id={qc.kind} />
+            </g>
+          )}
+          {done && (
+            <g pointerEvents="none">
+              <Sparkles x={L.shelf.x + L.shelf.w / 2} y={L.shelf.y + L.shelf.h / 2} t={t} n={8} spread={70} />
+              <Confetti W={W} H={H} t={t} />
+            </g>
+          )}
+          {done && t - D.doneAt > 3 && againBtn(W / 2, wide ? 200 : 276, "dishes", () => {
+            dishes.current = makeDishes();
+            sparkleSound();
+          })}
+          {homeBtn(38, 38, 27)}
+          {muteBtn(W - 30, 36)}
+        {nudgeRef.current && t - nudgeRef.current.at < 6 && t >= nudgeRef.current.at && (
+          <g data-nudge={nudgeRef.current.kind} transform={"translate(" + W / 2 + " " + (screen === "tea" ? (wide ? 150 : 300) : H / 2) + ") scale(" + (wide ? 0.9 : 1) + ")"} pointerEvents="none">
+            <rect x={-180} y={-62} width={360} height={124} rx={34} fill="#FFFFFF" fillOpacity={0.95} stroke="#FF5C8D" strokeWidth={5} />
+            <g transform="translate(-124 8)"><GrownUpArt /></g>
+            <g transform="translate(-72 8)"><KidArt /></g>
+            <g transform="translate(-8 0)">
+              <path d={HEART} transform="scale(1.3)" fill="#FF8FB8" stroke="#E85C8A" strokeWidth={2} />
+            </g>
+            <circle cx={92} cy={0} r={44} fill="#FFF3E6" stroke="#F2B48C" strokeWidth={3} />
+            <NudgeIcon kind={nudgeRef.current.kind} />
+            <g transform="translate(92 -44) scale(0.9)">
+              <circle r={15} fill="#5FB35A" stroke="#FFFFFF" strokeWidth={3} />
+              <path d="M -7 1 L -2 6 L 8 -5" fill="none" stroke="#FFFFFF" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
+            </g>
+          </g>
+        )}
+        </svg>
+      </div>
+    );
+  }
+
+  if (screen === "quest") {
+    const Q = quest.current;
+    const L = questLayout();
+    const qc = qcarry.current;
+    const gd = garden.current;
+    const drying = questDrying();
+    const dryP = Q.step > 2 ? 1 : Q.step === 2 && Q.dryingAt > -1 ? Math.min(1, (t - Q.dryingAt) / DRY_TIME) : 0;
+    const brewing = questBrewing();
+    const brewP = Q.step >= 5 ? 1 : brewing ? Math.min(1, (t - Q.brewAt) / BREW_TIME) : 0;
+    const cured = Q.step > 2 || (Q.step === 2 && !drying);
+    const teaGrowing = gd.plots.some((p) => p.crop === "tea" && (p.stage === "seed" || p.stage === "growing" || p.stage === "ripe"));
+    const celebrating = Q.celebAt > -1 && t - Q.celebAt < 4;
+    const stepDone = (i: number) => (i === 0 ? Q.step >= 1 || teaGrowing : Q.step > i + (i >= 1 ? 0 : 0) && false) || (i === 1 ? Q.step >= 2 : i === 2 ? Q.step >= 3 : i === 3 ? Q.step >= 4 : i === 4 ? Q.step >= 5 : Q.step >= 6);
+    const pileVisible = Q.step >= 1 && Q.step <= 4 && !(Q.step === 4 && Q.brewAt > -1) && !(Q.step === 2 && drying);
+    const trackW = wide ? 520 : 340;
+    const tx0 = W / 2 - trackW / 2;
+    return (
+      <div style={wrapStyle}>
+        <svg
+          viewBox={"0 0 " + W + " " + H}
+          role="application"
+          aria-label="Tea quest. Grow tea, pick the leaves, dry them, put them in a jar, brew, and serve."
+          data-screen="quest"
+          data-step={Q.step}
+          onPointerDown={questDown}
+          onPointerMove={questMove}
+          onPointerUp={questUp}
+          onPointerCancel={() => {
+            qcarry.current = null;
+          }}
+          style={svgStyle}
+        >
+          <rect width={W} height={H} fill="#BFE6FA" />
+          <circle cx={wide ? 700 : 340} cy={wide ? 130 : 160} r={26} fill="#FFE27A" stroke="#F2C14E" strokeWidth={3} />
+          <rect y={L.groundY} width={W} height={H - L.groundY} fill="#8FD36F" />
+          <path d={"M 0 " + (L.groundY - 30) + " Q " + W * 0.3 + " " + (L.groundY - 60) + " " + W * 0.55 + " " + (L.groundY - 30) + " T " + W + " " + (L.groundY - 30) + " L " + W + " " + L.groundY + " L 0 " + L.groundY + " Z"} fill="#A9DD8A" />
+
+          {/* picture-step tracker */}
+          <g data-tracker="1" pointerEvents="none">
+            <rect x={tx0 - 14} y={L.trackerY - 30} width={trackW + 28} height={60} rx={30} fill="#FFFFFF" fillOpacity={0.85} stroke="#E0AC72" strokeWidth={3} />
+            <path d={"M " + tx0 + " " + L.trackerY + " L " + (tx0 + trackW) + " " + L.trackerY} stroke="#E0AC72" strokeWidth={4} strokeDasharray="6 6" />
+            {[0, 1, 2, 3, 4, 5].map((i) => {
+              const x = tx0 + (i * trackW) / 5;
+              const dn = stepDone(i);
+              const cur = !dn && (i === 0 || stepDone(i - 1));
+              return (
+                <g key={i} data-qstep={i} data-done={dn ? "yes" : "no"} transform={"translate(" + x + " " + L.trackerY + ")"}>
+                  <circle r={cur ? 27 + 2 * Math.sin(t * 5) : 26} fill={dn ? "#DFF5D0" : "#FFFFFF"} stroke={dn ? "#5FB35A" : cur ? "#FF5C8D" : "#E0AC72"} strokeWidth={cur ? 5 : 3} />
+                  <StepIcon i={i} done={dn || cur} />
+                  {dn && (
+                    <g transform="translate(17 -17)">
+                      <circle r={9} fill="#5FB35A" stroke="#FFFFFF" strokeWidth={2} />
+                      <path d="M -4 0 L -1 3 L 4 -3" fill="none" stroke="#FFFFFF" strokeWidth={2.5} strokeLinecap="round" />
+                    </g>
+                  )}
+                </g>
+              );
+            })}
+          </g>
+
+          {/* drying rack */}
+          <g data-qrack="1" data-dry={dryP.toFixed(2)}>
+            <g stroke={INK} strokeWidth={3} strokeLinejoin="round">
+              <path d={"M " + (L.rack.x - (wide ? 120 : 150)) + " " + (L.rack.y - 50) + " L " + (L.rack.x - (wide ? 135 : 170)) + " " + (L.rack.y + 120) + " M " + (L.rack.x + (wide ? 120 : 150)) + " " + (L.rack.y - 50) + " L " + (L.rack.x + (wide ? 135 : 170)) + " " + (L.rack.y + 120)} stroke="#B9803F" strokeWidth={7} />
+              <path d={"M " + (L.rack.x - (wide ? 128 : 160)) + " " + (L.rack.y - 50) + " L " + (L.rack.x + (wide ? 128 : 160)) + " " + (L.rack.y - 50)} stroke="#C99A5B" strokeWidth={6} />
+            </g>
+            {Q.step >= 2 &&
+              [-2, -1, 0, 1, 2].map((k) => (
+                <g key={k} transform={"translate(" + (L.rack.x + k * (wide ? 50 : 58)) + " " + (L.rack.y - 44) + ") rotate(180) scale(1.1)"}>
+                  <LeafSprig dry={Q.step > 2 ? 1 : dryP} />
+                </g>
+              ))}
+            {drying && (
+              <g pointerEvents="none">
+                <circle cx={L.rack.x} cy={L.rack.y + 70} r={22} fill="#FFFFFF" stroke="#F2C14E" strokeWidth={3} />
+                <path d={"M " + L.rack.x + " " + (L.rack.y + 70) + " L " + L.rack.x + " " + (L.rack.y + 58)} stroke={INK} strokeWidth={3} strokeLinecap="round" transform={"rotate(" + dryP * 360 + " " + L.rack.x + " " + (L.rack.y + 70) + ")"} />
+              </g>
+            )}
+            {Q.step === 2 && !drying && (
+              <g transform={"translate(" + L.rack.x + " " + (L.rack.y + 70) + ") scale(" + (1 + 0.08 * Math.sin(t * 5)) + ")"} pointerEvents="none">
+                <circle r={16} fill="#FFFFFF" stroke="#FF5C8D" strokeWidth={3} />
+                <path d="M -7 1 L -2 6 L 8 -5" fill="none" stroke="#FF5C8D" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
+              </g>
+            )}
+          </g>
+
+          {/* jar */}
+          <g data-qjar="1" transform={"translate(" + L.jar.x + " " + L.jar.y + ") scale(1.5)"} style={{ cursor: "pointer" }}>
+            <circle r={40} fill="transparent" />
+            <JarArt fill={Q.step >= 4 ? 1 : Q.step === 3 ? 0.35 : 0} />
+          </g>
+          {/* teapot */}
+          <g data-qpot="1" data-brew={brewP.toFixed(2)} transform={"translate(" + L.pot.x + " " + L.pot.y + ") scale(1.6)"} style={{ cursor: "pointer" }}>
+            <circle r={42} fill="transparent" />
+            <Teapot color={Q.step >= 5 ? "#D9A441" : "#FF7FAE"} dark={Q.step >= 5 ? "#9A6A1E" : "#D94C82"} />
+            {brewing &&
+              [0, 1, 2].map((k) => {
+                const f = (t * 0.9 + k / 3) % 1;
+                return <path key={k} d="M 0 0 Q 6 -8 0 -16 Q -6 -24 0 -32" transform={"translate(" + ((k - 1) * 12) + " " + (-30 - f * 20) + ")"} fill="none" stroke="#FFFFFF" strokeWidth={3} opacity={1 - f} />;
+              })}
+          </g>
+
+          {/* leaf pile / carried leaves */}
+          {pileVisible && !(qc && (qc.kind === "pile")) && (
+            <g data-qpile="1" transform={"translate(" + L.pile.x + " " + L.pile.y + ")"} style={{ cursor: "grab" }}>
+              <circle r={62} fill="transparent" />
+              <ellipse rx={70} ry={26} fill="#FFF6E6" stroke="#E0AC72" strokeWidth={3} />
+              {[-1, 0, 1].map((k) => (
+                <g key={k} transform={"translate(" + k * 30 + " " + (k === 0 ? -12 : -4) + ") scale(1.2)"}>
+                  <LeafSprig dry={Q.step >= 3 || cured ? 1 : 0} />
+                </g>
+              ))}
+            </g>
+          )}
+          {qc && (
+            <g transform={"translate(" + qc.x + " " + (qc.y - 20) + ") scale(1.3)"} pointerEvents="none">
+              {qc.kind === "jar" ? <JarArt fill={1} /> : [-1, 0, 1].map((k) => (
+                <g key={k} transform={"translate(" + k * 22 + " 0)"}>
+                  <LeafSprig dry={Q.step >= 3 || cured ? 1 : 0} />
+                </g>
+              ))}
+            </g>
+          )}
+
+          {Q.step >= 5 && (
+            <g
+              data-go="tea"
+              role="button"
+              aria-label="Serve the homegrown tea at the tea party"
+              transform={"translate(" + (wide ? 650 : 200) + " " + (wide ? 335 : 590) + ") scale(" + (1 + 0.06 * Math.sin(t * 5)) + ")"}
+              onPointerDown={(e: PointerEvent<SVGGElement>) => {
+                e.stopPropagation();
+                go("tea");
+              }}
+              style={{ cursor: "pointer" }}
+            >
+              <circle r={44} fill="#FFFFFF" stroke="#FF5C8D" strokeWidth={5} />
+              <g transform="translate(0 3) scale(0.78)">
+                <Teapot color="#D9A441" dark="#9A6A1E" />
+              </g>
+            </g>
+          )}
+
+          {celebrating && (
+            <g pointerEvents="none">
+              <Confetti W={W} H={H} t={t} />
+              <Sparkles x={L.pot.x} y={L.pot.y - 40} t={t} n={8} spread={70} />
+            </g>
+          )}
+
+          {homeBtn(38, 38, 27)}
+          {muteBtn(W - 30, 36)}
+          <g
+            data-go="garden"
+            role="button"
+            aria-label="Back to the garden"
+            transform={"translate(" + (W - 104) + " 38)"}
+            onPointerDown={(e: PointerEvent<SVGGElement>) => {
+              e.stopPropagation();
+              go("garden");
+            }}
+            style={{ cursor: "pointer" }}
+          >
+            <circle r={42} fill="transparent" />
+            <circle r={31} fill="#FFFFFF" stroke="#5FB35A" strokeWidth={5} />
+            <g transform="scale(0.66)">
+              <GardenGateIcon />
+            </g>
+          </g>
+        {nudgeRef.current && t - nudgeRef.current.at < 6 && t >= nudgeRef.current.at && (
+          <g data-nudge={nudgeRef.current.kind} transform={"translate(" + W / 2 + " " + (screen === "tea" ? (wide ? 150 : 300) : H / 2) + ") scale(" + (wide ? 0.9 : 1) + ")"} pointerEvents="none">
+            <rect x={-180} y={-62} width={360} height={124} rx={34} fill="#FFFFFF" fillOpacity={0.95} stroke="#FF5C8D" strokeWidth={5} />
+            <g transform="translate(-124 8)"><GrownUpArt /></g>
+            <g transform="translate(-72 8)"><KidArt /></g>
+            <g transform="translate(-8 0)">
+              <path d={HEART} transform="scale(1.3)" fill="#FF8FB8" stroke="#E85C8A" strokeWidth={2} />
+            </g>
+            <circle cx={92} cy={0} r={44} fill="#FFF3E6" stroke="#F2B48C" strokeWidth={3} />
+            <NudgeIcon kind={nudgeRef.current.kind} />
+            <g transform="translate(92 -44) scale(0.9)">
+              <circle r={15} fill="#5FB35A" stroke="#FFFFFF" strokeWidth={3} />
+              <path d="M -7 1 L -2 6 L 8 -5" fill="none" stroke="#FFFFFF" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
+            </g>
+          </g>
+        )}
+        </svg>
+      </div>
+    );
+  }
 
   if (screen === "garden") {
     const gd = garden.current;
@@ -3462,6 +5039,28 @@ export default function App() {
           {homeBtn(38, 38, 27)}
           {muteBtn(W - 30, 36)}
           <g
+            data-go="quest"
+            role="button"
+            aria-label="Tea quest"
+            transform={"translate(" + W / 2 + " 38) scale(" + (1 + 0.05 * Math.sin(t * 4)) + ")"}
+            onPointerDown={(e: PointerEvent<SVGGElement>) => {
+              e.stopPropagation();
+              go("quest");
+            }}
+            style={{ cursor: "pointer" }}
+          >
+            <circle r={42} fill="transparent" />
+            <circle r={31} fill="#FFFFFF" stroke="#D9A441" strokeWidth={5} />
+            <g transform="scale(0.8)">
+              <QuestIcon />
+            </g>
+            {quest.current.step >= 5 && quest.current.step < 6 && (
+              <g transform="translate(22 -22)">
+                <path d={STAR} transform="scale(0.8)" fill="#FFC94D" stroke="#D99416" strokeWidth={2} />
+              </g>
+            )}
+          </g>
+          <g
             data-go="tea"
             role="button"
             aria-label="Go to the tea party"
@@ -3478,6 +5077,22 @@ export default function App() {
               <Teapot color="#FF7FAE" dark="#D94C82" />
             </g>
           </g>
+        {nudgeRef.current && t - nudgeRef.current.at < 6 && t >= nudgeRef.current.at && (
+          <g data-nudge={nudgeRef.current.kind} transform={"translate(" + W / 2 + " " + (screen === "tea" ? (wide ? 150 : 300) : H / 2) + ") scale(" + (wide ? 0.9 : 1) + ")"} pointerEvents="none">
+            <rect x={-180} y={-62} width={360} height={124} rx={34} fill="#FFFFFF" fillOpacity={0.95} stroke="#FF5C8D" strokeWidth={5} />
+            <g transform="translate(-124 8)"><GrownUpArt /></g>
+            <g transform="translate(-72 8)"><KidArt /></g>
+            <g transform="translate(-8 0)">
+              <path d={HEART} transform="scale(1.3)" fill="#FF8FB8" stroke="#E85C8A" strokeWidth={2} />
+            </g>
+            <circle cx={92} cy={0} r={44} fill="#FFF3E6" stroke="#F2B48C" strokeWidth={3} />
+            <NudgeIcon kind={nudgeRef.current.kind} />
+            <g transform="translate(92 -44) scale(0.9)">
+              <circle r={15} fill="#5FB35A" stroke="#FFFFFF" strokeWidth={3} />
+              <path d="M -7 1 L -2 6 L 8 -5" fill="none" stroke="#FFFFFF" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
+            </g>
+          </g>
+        )}
         </svg>
       </div>
     );
@@ -3534,7 +5149,7 @@ export default function App() {
           const happy = g.happyUntil > t || party || (g.sipAt > -1 && t - g.sipAt >= 1.9);
           const sway = Math.sin(t * 1.6 + i * 1.7) * 2.5;
           const blink = (t + i * 1.3) % 3.7 < 0.14;
-          const tea = g.tea === "gardentea" ? GARDEN_TEA : ITEMS.find((it) => it.id === g.tea);
+          const tea = g.tea === "gardentea" ? GARDEN_TEA : g.tea === "homegrown" ? HOMEGROWN_TEA : ITEMS.find((it) => it.id === g.tea);
           const sipE = g.sipAt > -1 ? t - g.sipAt : -1;
           const sipping = sipE >= 0;
           let lift = 0;
@@ -3644,7 +5259,7 @@ export default function App() {
           );
         })}
 
-        {teaShelf(wide, garden.current.basket).map(({ item, x: hx, y: hy, s: hs }, i) => {
+        {teaShelf(wide, garden.current.basket, quest.current.step >= 5).map(({ item, x: hx, y: hy, s: hs }, i) => {
           const h = { x: hx, y: hy };
           const away = d !== null && d.item.id === item.id;
           return (
@@ -3685,6 +5300,19 @@ export default function App() {
         </g>
 
         {homeBtn(30, shelfY + 27, 23)}
+        <g
+          data-go="dishes"
+          role="button"
+          aria-label="Wash the dishes"
+          transform={"translate(" + (wide ? 140 : 334) + " " + (wide ? shelfY + 12 : 428) + ") scale(" + (1 + 0.04 * Math.sin(t * 4 + 1)) + ")"}
+          onPointerDown={() => go("dishes")}
+          style={{ cursor: "pointer" }}
+        >
+          <circle r={23} fill="#FFFFFF" stroke="#5BAEE0" strokeWidth={4} />
+          <g transform="scale(0.42)">
+            <DishesIcon />
+          </g>
+        </g>
 
         <g
           data-go="garden"
@@ -3719,6 +5347,22 @@ export default function App() {
                 />
               );
             })}
+          </g>
+        )}
+        {nudgeRef.current && t - nudgeRef.current.at < 6 && t >= nudgeRef.current.at && (
+          <g data-nudge={nudgeRef.current.kind} transform={"translate(" + W / 2 + " " + (screen === "tea" ? (wide ? 150 : 300) : H / 2) + ") scale(" + (wide ? 0.9 : 1) + ")"} pointerEvents="none">
+            <rect x={-180} y={-62} width={360} height={124} rx={34} fill="#FFFFFF" fillOpacity={0.95} stroke="#FF5C8D" strokeWidth={5} />
+            <g transform="translate(-124 8)"><GrownUpArt /></g>
+            <g transform="translate(-72 8)"><KidArt /></g>
+            <g transform="translate(-8 0)">
+              <path d={HEART} transform="scale(1.3)" fill="#FF8FB8" stroke="#E85C8A" strokeWidth={2} />
+            </g>
+            <circle cx={92} cy={0} r={44} fill="#FFF3E6" stroke="#F2B48C" strokeWidth={3} />
+            <NudgeIcon kind={nudgeRef.current.kind} />
+            <g transform="translate(92 -44) scale(0.9)">
+              <circle r={15} fill="#5FB35A" stroke="#FFFFFF" strokeWidth={3} />
+              <path d="M -7 1 L -2 6 L 8 -5" fill="none" stroke="#FFFFFF" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
+            </g>
           </g>
         )}
       </svg>
