@@ -1,0 +1,6 @@
+{
+  "appId": "app.sunnisteaparty.game",
+  "appName": "Sunni's Tea Party",
+  "webDir": "www",
+  "android": { "allowMixedContent": false }
+}

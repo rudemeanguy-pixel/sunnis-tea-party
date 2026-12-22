@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Sunni\'s Tea Party</string>
+    <string name="title_activity_main">Sunni\'s Tea Party</string>
+    <string name="package_name">app.sunnisteaparty.game</string>
+    <string name="custom_url_scheme">app.sunnisteaparty.game</string>
+</resources>

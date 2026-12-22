@@ -2,3 +2,10 @@ node_modules/
 dist/
 *.log
 .DS_Store
+
+# Android wrapper
+www/
+*.keystore
+*.jks
+keystore-password.txt
+local.properties
