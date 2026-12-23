@@ -1,12 +1,17 @@
 # Sunni's Tea Party
 
-A gentle, picture-only game for young children. It opens on five big picture buttons:
+A gentle, picture-only game for young children. It opens on ten big picture buttons:
 
 - **Tea party**: drag a teapot or a treat to a friend at the table. Serve everyone and the party starts.
-- **Dress-up**: five roles (princess, doctor, fairy, chef, astronaut) with four outfits each, plus hair, hats, glasses, shoes and skin tones. The chosen look comes along to the tea party.
+- **Dress-up**: five roles (princess, doctor, fairy, chef, astronaut) with mix-and-match shirts, pants and dresses, plus purses, hair, hats, glasses, shoes and skin tones. The chosen look comes along to the tea party, garden and pond.
+- **Garden**: dig, plant, water and pick tea, corn and tomatoes. Friends can help plant.
+- **Kitchen**: wash garden vegetables, cook veggie stew, and bring it to the tea party.
+- **Pets**: fill the food and water bowls. Fish from the pond can go in the kitty bowl.
 - **Bathroom**: scrub away the dirt with bubbles, then put away the duck, toothbrush and towel.
 - **Toy hospital**: bandage the teddy, sew the bunny's ear, and fix the car and the robot.
 - **Puzzles**: three easy puzzles with big pieces that snap into place.
+- **Dishes**: scrub, rinse, dry and put away.
+- **Pond**: fish from the wooden dock, catch and release, then row the little boat to picnic island.
 
 Every room has a home button and a sound on/off button. It works with a mouse or touch, on phones and wide screens.
 
