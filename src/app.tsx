@@ -602,15 +602,9 @@ function DollArm({ side, wave, skin, look, hold }: { side: number; wave: number;
           </g>
         )}
         {side === 1 && hold === "rod" && (
-          <g transform="rotate(-18) translate(4 -4)" pointerEvents="none" data-held-rod="1">
+          <g transform="rotate(150) translate(4 -4)" pointerEvents="none" data-held-rod="1">
             <path d="M 0 8 Q 8 -18 6 -52" fill="none" stroke="#8A5A32" strokeWidth={4.5} strokeLinecap="round" />
             <circle cx={6} cy={-54} r={3.2} fill="#C9925A" stroke={INK} strokeWidth={1.8} />
-          </g>
-        )}
-        {side === 1 && hold === "oar" && (
-          <g transform="rotate(18)" pointerEvents="none">
-            <path d="M 0 -16 L 0 22" stroke="#8A5A32" strokeWidth={4} strokeLinecap="round" />
-            <ellipse cy={26} rx={6} ry={9} fill="#C9925A" stroke={INK} strokeWidth={2} />
           </g>
         )}
       </g>
@@ -754,7 +748,7 @@ function DollBody({ look, wave, hold }: { look: Look; wave: number; hold?: strin
       </g>
       <Shoes kind={look.shoes} />
       <Outfit look={look} />
-      <DollArm side={-1} wave={wave} skin={skin} look={look} />
+      <DollArm side={-1} wave={wave} skin={skin} look={look} hold={hold} />
       <DollArm side={1} wave={wave} skin={skin} look={look} hold={hold} />
     </g>
   );
@@ -814,9 +808,15 @@ function Face({ guest, happy, chewing, blink, time, look, paint }: { guest: Gues
       {chewing ? (
         <ellipse cx={0} cy={17} rx={6} ry={2.5 + 3.5 * Math.abs(Math.sin(time * 9))} fill="#D94C6A" />
       ) : happy ? (
-        <path d="M -10 13 Q 0 28 10 13 Z" fill={paint && paint.gloss >= 0 ? GLOSS_COLORS[paint.gloss] : "#D94C6A"} />
+        <g>
+          <path d="M -10 13 Q 0 28 10 13 Z" fill={paint && paint.gloss >= 0 ? GLOSS_COLORS[paint.gloss] : "#D94C6A"} />
+          {paint && paint.gloss >= 0 && <ellipse cx={-2} cy={18} rx={3.2} ry={1.6} fill="#FFFFFF" opacity={0.7} stroke="none" />}
+        </g>
       ) : (
-        <path d="M -7 14 Q 0 20 7 14" fill="none" stroke={paint && paint.gloss >= 0 ? GLOSS_COLORS[paint.gloss] : INK} strokeWidth={paint && paint.gloss >= 0 ? 3.5 : 2.5} />
+        <g>
+          <path d="M -7 14 Q 0 20 7 14" fill="none" stroke={paint && paint.gloss >= 0 ? GLOSS_COLORS[paint.gloss] : INK} strokeWidth={paint && paint.gloss >= 0 ? 4.2 : 2.5} />
+          {paint && paint.gloss >= 0 && <ellipse cx={-1} cy={16} rx={2.4} ry={1.1} fill="#FFFFFF" opacity={0.75} stroke="none" />}
+        </g>
       )}
       {paint && paint.sticker >= 0 && (
         <g transform="translate(26 16)">
@@ -1512,22 +1512,22 @@ function plotPos(wide: boolean): { x: number; y: number }[] {
 function gardenToolPos(wide: boolean): Record<string, { x: number; y: number }> {
   if (wide)
     return {
-      shovel: { x: 80, y: 330 },
-      seed_tea: { x: 205, y: 330 },
-      seed_corn: { x: 320, y: 330 },
-      seed_tomato: { x: 435, y: 330 },
-      seed_flower: { x: 500, y: 330 },
-      can: { x: 575, y: 330 },
-      basket: { x: 705, y: 326 },
+      shovel: { x: 68, y: 328 },
+      seed_tea: { x: 176, y: 328 },
+      seed_corn: { x: 284, y: 328 },
+      seed_tomato: { x: 392, y: 328 },
+      seed_flower: { x: 500, y: 328 },
+      can: { x: 608, y: 328 },
+      basket: { x: 716, y: 328 },
     };
   return {
-    shovel: { x: 70, y: 458 },
-    seed_tea: { x: 200, y: 458 },
-    seed_corn: { x: 330, y: 458 },
-    seed_tomato: { x: 70, y: 572 },
-    seed_flower: { x: 330, y: 515 },
-    can: { x: 200, y: 572 },
-    basket: { x: 330, y: 568 },
+    shovel: { x: 56, y: 468 },
+    seed_tea: { x: 152, y: 468 },
+    seed_corn: { x: 248, y: 468 },
+    seed_tomato: { x: 344, y: 468 },
+    seed_flower: { x: 80, y: 574 },
+    can: { x: 200, y: 574 },
+    basket: { x: 320, y: 574 },
   };
 }
 
@@ -2543,8 +2543,10 @@ function GardenFriend({ guest, look, t, act, actT, walk, face, tool }: { guest: 
           </g>
         ) : null}
       </g>
+      {/* neck joins the head to the dress */}
+      <rect x={-6} y={-90} width={12} height={16} rx={5} fill={skin} stroke={INK} strokeWidth={2.2} />
       {/* head */}
-      <g transform="translate(0 -96) scale(0.62)">
+      <g transform="translate(0 -98) scale(0.62)">
         <Face guest={isDoll ? { ...guest, fur: skin } : guest} happy={act !== "idle" || false} chewing={false} blink={(t + guest.voice) % 3.7 < 0.14} time={t} look={isDoll ? look : undefined} />
       </g>
       {/* front arm (right) */}
@@ -2605,7 +2607,7 @@ function pondLayout(wide: boolean) {
       boat1: { x: 548, y: 268 },
       island: { x: 655, y: 198 },
       dollDock: { x: 78, y: 268 },
-      dollIsland: { x: 668, y: 196 },
+      dollIsland: { x: 668, y: 128 },
       cast: { x: 400, y: 250 },
     };
   return {
@@ -2614,11 +2616,28 @@ function pondLayout(wide: boolean) {
     rod: { x: 118, y: 500 },
     boat0: { x: 252, y: 548 },
     boat1: { x: 214, y: 292 },
-    island: { x: 292, y: 198 },
+    island: { x: 278, y: 176 },
     dollDock: { x: 78, y: 468 },
-    dollIsland: { x: 308, y: 196 },
+    dollIsland: { x: 292, y: 108 },
     cast: { x: 250, y: 370 },
   };
+}
+
+function pondRodTip(dollAt: { x: number; y: number }, scale: number) {
+  // Matches DollArm: right arm raised -118deg, rod rotated 150deg, tip at local (6, -54).
+  const rot = (-118 * Math.PI) / 180;
+  const cos = Math.cos(rot);
+  const sin = Math.sin(rot);
+  const hx = 23 - 44 * sin;
+  const hy = 44 + 44 * cos;
+  const rod = (150 * Math.PI) / 180;
+  const px = 10;
+  const py = -58;
+  const ox = px * Math.cos(rod) - py * Math.sin(rod);
+  const oy = px * Math.sin(rod) + py * Math.cos(rod);
+  const tx = hx + ox * cos - oy * sin;
+  const ty = hy + ox * sin + oy * cos;
+  return { x: dollAt.x + tx * scale, y: dollAt.y + ty * scale };
 }
 
 function PondFishArt({ kind }: { kind: number }) {
@@ -2675,7 +2694,7 @@ function RowboatArt({ t, paddling, layer }: { t: number; paddling: boolean; laye
       {showBack && <path d="M -36 -2 L 36 -2 L 30 -12 L -30 -12 Z" fill="#E2B07A" />}
       {showBack && <ellipse cy={-2} rx={34} ry={7} fill="#F3D2A4" />}
       {showFront && <path d="M -46 8 Q -40 30 0 34 Q 40 30 46 8 L 36 2 L -36 2 Z" fill="#C9925A" />}
-      {showFront && paddling && (
+      {showFront && paddling && layer !== "front" && layer !== "back" && (
         <g>
           <path d={"M -8 -4 L " + (-28 + swing) + " 24"} stroke="#8A5A32" strokeWidth={4} strokeLinecap="round" />
           <path d={"M 8 -4 L " + (28 - swing) + " 24"} stroke="#8A5A32" strokeWidth={4} strokeLinecap="round" />
@@ -2737,26 +2756,32 @@ function makeBedroom(): Bedroom {
 function bedroomLayout(wide: boolean) {
   if (wide)
     return {
-      bed: { x: 250, y: 150, w: 340, h: 170 },
-      pillowA: { x: 300, y: 168 },
-      pillowB: { x: 360, y: 168 },
-      pillowMessA: { x: 430, y: 250 },
-      pillowMessB: { x: 500, y: 230 },
-      plushFloor: { x: 160, y: 300 },
-      plushBed: { x: 330, y: 176 },
-      reset: { x: 740, y: 340 },
-      doll: { x: 680, y: 250 },
+      bed: { x: 230, y: 148, w: 330, h: 162 },
+      pillowA: { x: 280, y: 166 },
+      pillowB: { x: 340, y: 166 },
+      pillowMessA: { x: 400, y: 242 },
+      pillowMessB: { x: 470, y: 224 },
+      plushFloor: { x: 198, y: 348 },
+      plushBed: { x: 310, y: 174 },
+      reset: { x: 752, y: 356 },
+      doll: { x: 640, y: 222 },
+      sleep: { x: 400, y: 356 },
+      vanity: { x: 132, y: 300 },
+      window: { x: 548, y: 22, w: 128, h: 88 },
     };
   return {
-    bed: { x: 40, y: 210, w: 320, h: 210 },
-    pillowA: { x: 110, y: 236 },
-    pillowB: { x: 190, y: 236 },
-    pillowMessA: { x: 250, y: 340 },
-    pillowMessB: { x: 300, y: 300 },
-    plushFloor: { x: 70, y: 500 },
-    plushBed: { x: 150, y: 248 },
+    bed: { x: 28, y: 292, w: 300, h: 176 },
+    pillowA: { x: 92, y: 316 },
+    pillowB: { x: 168, y: 316 },
+    pillowMessA: { x: 214, y: 400 },
+    pillowMessB: { x: 268, y: 368 },
+    plushFloor: { x: 64, y: 512 },
+    plushBed: { x: 128, y: 328 },
     reset: { x: 340, y: 590 },
-    doll: { x: 320, y: 470 },
+    doll: { x: 248, y: 502 },
+    sleep: { x: 70, y: 590 },
+    vanity: { x: 318, y: 214 },
+    window: { x: 108, y: 72, w: 118, h: 86 },
   };
 }
 
@@ -2802,14 +2827,32 @@ interface SweepState {
 }
 
 function makeSweep(wide: boolean): SweepState {
-  const crumbs = Array.from({ length: 8 }, (_, i) => ({
-    x: wide ? 120 + (i % 4) * 110 : 50 + (i % 4) * 70,
-    y: wide ? 180 + Math.floor(i / 4) * 70 : 220 + Math.floor(i / 4) * 110,
-    gone: false,
-  }));
+  const crumbs = (
+    wide
+      ? [
+          { x: 118, y: 176 },
+          { x: 246, y: 214 },
+          { x: 372, y: 168 },
+          { x: 508, y: 228 },
+          { x: 168, y: 286 },
+          { x: 318, y: 262 },
+          { x: 454, y: 304 },
+          { x: 590, y: 248 },
+        ]
+      : [
+          { x: 58, y: 214 },
+          { x: 142, y: 252 },
+          { x: 228, y: 198 },
+          { x: 318, y: 246 },
+          { x: 86, y: 338 },
+          { x: 176, y: 312 },
+          { x: 262, y: 356 },
+          { x: 338, y: 318 },
+        ]
+  ).map((c) => ({ ...c, gone: false }));
   const papers = [
-    { x: wide ? 220 : 90, y: wide ? 250 : 360, gone: false },
-    { x: wide ? 480 : 250, y: wide ? 230 : 400, gone: false },
+    { x: wide ? 220 : 108, y: wide ? 250 : 372, gone: false },
+    { x: wide ? 480 : 248, y: wide ? 230 : 408, gone: false },
   ];
   return { crumbs, papers, dustpan: 0, trashOpenUntil: -9, trashed: 0, doneAt: -9, nudged: false };
 }
@@ -3456,7 +3499,7 @@ export default function App() {
     const tools = gardenToolPos(wide);
     for (const id of Object.keys(tools)) {
       const tp = tools[id];
-      const rr = id === "basket" ? 62 : 56;
+      const rr = id === "basket" ? 48 : 44;
       if (Math.hypot(q.x - tp.x, q.y - tp.y) < rr) {
         gcarry.current = { kind: id, id: 0, x: q.x, y: q.y, startX: q.x, startY: q.y, moved: false, ox: 0, oy: 0 };
         note(520, 0, 0.1, 0.15, 760);
@@ -4377,9 +4420,9 @@ export default function App() {
     const L = bedroomLayout(wide);
     const B = bedroom.current;
     if (Math.hypot(p.x - L.reset.x, p.y - L.reset.y) < 36) bedCarry.current.kind = "reset";
-    else if (Math.hypot(p.x - (wide ? 740 : 70), p.y - (wide ? 70 : 590)) < 40) bedCarry.current.kind = "sleep";
-    else if (Math.hypot(p.x - (wide ? 70 : 300), p.y - (wide ? 340 : 150)) < 36) bedCarry.current.kind = "comb";
-    else if (Math.hypot(p.x - (wide ? 130 : 360), p.y - (wide ? 340 : 150)) < 36) bedCarry.current.kind = "makeup";
+    else if (Math.hypot(p.x - L.sleep.x, p.y - L.sleep.y) < 40) bedCarry.current.kind = "sleep";
+    else if (Math.hypot(p.x - (L.vanity.x - 24), p.y - (L.vanity.y + 8)) < 36) bedCarry.current.kind = "comb";
+    else if (Math.hypot(p.x - (L.vanity.x + 16), p.y - (L.vanity.y + 4)) < 36) bedCarry.current.kind = "makeup";
     else if (!B.plushHome && Math.hypot(p.x - (B.plushX || L.plushFloor.x), p.y - (B.plushY || L.plushFloor.y)) < 40) bedCarry.current.kind = "plush";
     else if (B.pillows < 1 && (Math.hypot(p.x - L.pillowMessA.x, p.y - L.pillowMessA.y) < 40 || Math.hypot(p.x - L.pillowMessB.x, p.y - L.pillowMessB.y) < 40)) bedCarry.current.kind = "pillow";
     else if (p.x > L.bed.x && p.x < L.bed.x + L.bed.w && p.y > L.bed.y && p.y < L.bed.y + L.bed.h) bedCarry.current.kind = "blanket";
@@ -4984,26 +5027,26 @@ export default function App() {
     const icon = (s: Screen): ReactNode => {
       if (s === "tea")
         return (
-          <g transform="scale(1.25)">
+          <g transform="scale(0.78)">
             <Teapot color="#FF7FAE" dark="#D94C82" />
           </g>
         );
       if (s === "garden")
         return (
-          <g transform="scale(1.35)">
+          <g transform="scale(0.92)">
             <GardenGateIcon />
           </g>
         );
       if (s === "dress")
         return (
-          <g transform="translate(0 -52) scale(0.42)">
-            <DollBody look={look} wave={0} />
+          <g transform="translate(0 -22) scale(0.30)">
+            <DollBody look={look} wave={146} />
             <Face guest={doll} happy={true} chewing={false} blink={false} time={0} look={look} />
           </g>
         );
       if (s === "bath")
         return (
-          <g stroke={INK} strokeWidth={2.5} strokeLinejoin="round">
+          <g transform="scale(0.78)" stroke={INK} strokeWidth={2.5} strokeLinejoin="round">
             <path d="M -44 -8 L 44 -8 Q 44 26 20 30 L -20 30 Q -44 26 -44 -8 Z" fill="#FFFFFF" />
             <path d="M -44 -8 L -44 -20 Q -44 -28 -36 -28" fill="none" />
             <path d="M -20 30 L -24 38 M 20 30 L 24 38" />
@@ -5017,18 +5060,18 @@ export default function App() {
         );
       if (s === "toys")
         return (
-          <g transform="translate(0 8) scale(0.78)">
+          <g transform="translate(0 10) scale(0.62)">
             <Teddy fixed={true} t={t} />
           </g>
         );
-      if (s === "pets") return <PetsIcon />;
-      if (s === "kitchen") return <StoveIcon />;
-      if (s === "dishes") return <DishesIcon />;
-      if (s === "pond") return <PondIcon />;
-      if (s === "bedroom") return <g transform="scale(1.15)"><BedIcon /></g>;
-      if (s === "sweep") return <g transform="scale(1.2)"><BroomArt /></g>;
+      if (s === "pets") return <g transform="scale(0.82)"><PetsIcon /></g>;
+      if (s === "kitchen") return <g transform="translate(0 6) scale(0.72)"><StoveIcon /></g>;
+      if (s === "dishes") return <g transform="translate(0 6) scale(0.72)"><DishesIcon /></g>;
+      if (s === "pond") return <g transform="scale(0.82)"><PondIcon /></g>;
+      if (s === "bedroom") return <g transform="scale(0.92)"><BedIcon /></g>;
+      if (s === "sweep") return <g transform="scale(0.92)"><BroomArt /></g>;
       return (
-        <g stroke={INK} strokeWidth={2.5} strokeLinejoin="round">
+        <g transform="scale(0.78)" stroke={INK} strokeWidth={2.5} strokeLinejoin="round">
           <path d="M -36 -36 L -4 -36 Q -4 -50 8 -50 Q 20 -50 20 -36 L 36 -36 L 36 -4 Q 50 -4 50 8 Q 50 20 36 20 L 36 36 L -36 36 Z" fill="#B79CF2" />
           <path d="M 0 -30 L 0 30" stroke="#9B7BE0" />
           <circle cx={-16} cy={-12} r={7} fill="#FFD3E3" stroke="none" />
@@ -5042,7 +5085,7 @@ export default function App() {
         <svg viewBox={"0 0 " + W + " " + H} role="application" aria-label="Sunni's Tea Party. Pick a game: tea party, dress up, garden, kitchen, pets, bathroom, toy hospital, puzzles, dishes, pond, bedroom, or sweep." style={svgStyle}>
           <defs>
             <clipPath id="homeBtnClip" clipPathUnits="userSpaceOnUse">
-              <circle r={R - 3} />
+              <circle r={R - 6} />
             </clipPath>
           </defs>
           <rect width={W} height={H} fill="#FFF3E6" />
@@ -5063,7 +5106,7 @@ export default function App() {
               <circle r={R} cy={6} fill="#F0C9A8" />
               <circle r={R} fill={fills[q.s]} stroke="#FFFFFF" strokeWidth={7} />
               <circle r={R} fill="none" stroke="#F2B48C" strokeWidth={3} />
-              <g clipPath="url(#homeBtnClip)" transform={"scale(" + R / 72 + ")"}>{icon(q.s)}</g>
+              <g clipPath="url(#homeBtnClip)" transform={"scale(" + R / 78 + ")"}>{icon(q.s)}</g>
             </g>
           ))}
           {muteBtn(W - 30, 30)}
@@ -5127,14 +5170,14 @@ export default function App() {
           {Array.from({ length: 30 }, (_, i) => (
             <path key={i} d={HEART} transform={"translate(" + (((i * 83) % W) + 8) + " " + (((i * 47) % 400) + 12) + ") scale(0.6)"} fill="#DCD0FA" />
           ))}
-          <ellipse cx={200} cy={wide ? 352 : 392} rx={150} ry={26} fill="#FFC4D8" stroke="#F29DBB" strokeWidth={3} />
+          <ellipse cx={wide ? 200 : 168} cy={wide ? 352 : 392} rx={150} ry={26} fill="#FFC4D8" stroke="#F29DBB" strokeWidth={3} />
           <g
             data-doll="dress"
             data-shirt={look.shirt}
             data-pants={look.pants}
             data-dress={look.dress}
             data-purse={look.purse}
-            transform={"translate(200 " + (wide ? 108 : 112) + ") scale(" + ((wide ? 1.55 : 1.5) * pop) + ")"}
+            transform={"translate(" + (wide ? 200 : 168) + " " + (wide ? 108 : 124) + ") scale(" + ((wide ? 1.55 : 1.32) * pop) + ")"}
             onPointerDown={() => {
               startSound();
               twirlAt.current = time.current;
@@ -5246,11 +5289,11 @@ export default function App() {
               <Teapot color="#FF7FAE" dark="#D94C82" />
             </g>
           </g>
-          <g data-go="comb" role="button" aria-label="Comb the doll's hair" transform={"translate(" + (wide ? 520 : 300) + " " + (wide ? 352 : 118) + ")"} onPointerDown={() => go("comb")} style={{ cursor: "pointer" }}>
+          <g data-go="comb" role="button" aria-label="Comb the doll's hair" transform={"translate(" + (wide ? 520 : 332) + " " + (wide ? 352 : 128) + ")"} onPointerDown={() => go("comb")} style={{ cursor: "pointer" }}>
             <circle r={28} fill="#FFFFFF" stroke="#FF5C8D" strokeWidth={4} />
             <g transform="scale(0.7)"><CombArt /></g>
           </g>
-          <g data-go="makeup" role="button" aria-label="Doll makeup vanity" transform={"translate(" + (wide ? 590 : 356) + " " + (wide ? 352 : 118) + ")"} onPointerDown={() => go("makeup")} style={{ cursor: "pointer" }}>
+          <g data-go="makeup" role="button" aria-label="Doll makeup vanity" transform={"translate(" + (wide ? 590 : 332) + " " + (wide ? 352 : 196) + ")"} onPointerDown={() => go("makeup")} style={{ cursor: "pointer" }}>
             <circle r={28} fill="#FFFFFF" stroke="#FF5C8D" strokeWidth={4} />
             <circle cy={2} r={10} fill="#FF8FB1" />
             <circle cx={-8} cy={-6} r={4} fill="#C7B0F5" />
@@ -6436,7 +6479,7 @@ export default function App() {
           style={svgStyle}
         >
           <rect width={W} height={H} fill="#BFE6FA" />
-          <circle cx={wide ? 560 : 330} cy={wide ? 62 : 118} r={wide ? 30 : 28} fill="#FFE27A" stroke="#F2C14E" strokeWidth={3} />
+          <circle cx={wide ? 500 : 248} cy={wide ? 58 : 78} r={wide ? 28 : 24} fill="#FFE27A" stroke="#F2C14E" strokeWidth={3} />
           {[
             { x: 70, y: wide ? 50 : 100, s: 1 },
             { x: wide ? 330 : 190, y: wide ? 40 : 80, s: 0.8 },
@@ -6552,12 +6595,12 @@ export default function App() {
           })()}
 
           {/* tool shelf */}
-          <rect x={wide ? 16 : 10} y={wide ? 270 : 400} width={wide ? 604 : 380} height={wide ? 116 : 236} rx={26} fill="#FFF1D6" stroke="#E0AC72" strokeWidth={3} />
+          <rect x={wide ? 16 : 10} y={wide ? 278 : 412} width={wide ? 768 : 380} height={wide ? 108 : 224} rx={26} fill="#FFF1D6" stroke="#E0AC72" strokeWidth={3} />
 
           {Object.keys(tools).map((id) => {
             const tp = tools[id];
             const held = gc !== null && gc.kind === id;
-            const r = id === "basket" ? (wide ? 50 : 52) : wide ? 46 : 50;
+            const r = wide ? 40 : 40;
             return (
               <g key={id} data-gtool={id} role="button" aria-label={id} transform={"translate(" + tp.x + " " + tp.y + ")"} opacity={held ? 0.3 : 1} style={{ cursor: "grab" }}>
                 <circle r={r + 8} fill="transparent" />
@@ -6623,17 +6666,20 @@ export default function App() {
               </g>
             </g>
           )}
-          <g data-go="craft" role="button" aria-label="Go to the craft table" transform={"translate(" + (wide ? 668 : 356) + " " + (wide ? 112 : 112) + ")"} onPointerDown={(e: PointerEvent<SVGGElement>) => { e.stopPropagation(); go("craft"); }} style={{ cursor: "pointer" }}>
+          <g data-go="craft" role="button" aria-label="Go to the craft table" transform={"translate(" + (wide ? 668 : 356) + " " + (wide ? 112 : 128) + ")"} onPointerDown={(e: PointerEvent<SVGGElement>) => { e.stopPropagation(); go("craft"); }} style={{ cursor: "pointer" }}>
             <circle r={30} fill="#FFFFFF" stroke="#FF5C8D" strokeWidth={4} />
             <rect x={-12} y={-10} width={24} height={20} rx={3} fill="#FFF6EC" stroke={INK} strokeWidth={2} />
             <path d={HEART} transform="scale(0.45)" fill="#FF8FB8" />
           </g>
           {gd.bouquet > 0 && (
-            <g data-bouquet={gd.bouquet} transform={"translate(" + (wide ? 640 : 300) + " " + (wide ? 200 : 360) + ")"}>
-              <path d="M -16 10 L 16 10 L 10 28 L -10 28 Z" fill="#F2C99A" stroke={INK} strokeWidth={2} />
-              <g transform="translate(-8 -4) scale(0.45)"><CropArt crop="daisy" /></g>
-              <g transform="translate(8 -8) scale(0.45)"><CropArt crop="rose" /></g>
-              <g transform="translate(0 -14) scale(0.4)"><CropArt crop="sunflower" /></g>
+            <g data-bouquet={gd.bouquet} transform={"translate(" + (wide ? 700 : 366) + " " + (wide ? 228 : 356) + ") scale(1.15)"}>
+              <ellipse cy={18} rx={22} ry={8} fill="#E8B87A" stroke={INK} strokeWidth={2} />
+              <path d="M -20 8 L 20 8 L 14 28 L -14 28 Z" fill="#F2C99A" stroke={INK} strokeWidth={2.2} />
+              <path d="M -16 8 Q 0 -2 16 8" fill="none" stroke="#C9925A" strokeWidth={3} />
+              <g transform="translate(-10 -6) scale(0.55)"><CropArt crop="daisy" /></g>
+              <g transform="translate(10 -10) scale(0.55)"><CropArt crop="rose" /></g>
+              <g transform="translate(0 -18) scale(0.5)"><CropArt crop="sunflower" /></g>
+              <g transform="translate(-2 -2) scale(0.42)"><CropArt crop="tulip" /></g>
             </g>
           )}
           {homeBtn(38, 38, 27)}
@@ -6739,31 +6785,31 @@ export default function App() {
           <g transform={"translate(" + W / 2 + " " + (wide ? 150 : 230) + ") scale(" + (wide ? 2.0 : 2.3) + ")"}>
             <Face guest={doll} happy={true} chewing={false} blink={false} time={t} look={look} paint={M} />
           </g>
-          <g data-makeup="blush" transform={"translate(" + (wide ? 120 : 60) + " " + (wide ? 300 : 430) + ")"} onPointerDown={() => pick("blush", 0)} style={{ cursor: "pointer" }}>
-            <circle r={28} fill="#FFD3E3" stroke="#FF5C8D" strokeWidth={3} />
+          <g data-makeup="blush" transform={"translate(" + (wide ? 120 : 48) + " " + (wide ? 300 : 430) + ")"} onPointerDown={() => pick("blush", 0)} style={{ cursor: "pointer" }}>
+            <circle r={26} fill="#FFD3E3" stroke="#FF5C8D" strokeWidth={3} />
             <ellipse rx={12} ry={8} fill="#FF8FB1" />
           </g>
           {SHADOW_COLORS.map((c, i) => (
-            <g key={c} data-makeup={"shadow" + i} transform={"translate(" + (wide ? 220 + i * 70 : 130 + i * 58) + " " + (wide ? 300 : 430) + ")"} onPointerDown={() => pick("shadow", i)} style={{ cursor: "pointer" }}>
+            <g key={c} data-makeup={"shadow" + i} transform={"translate(" + (wide ? 210 + i * 68 : 112 + i * 58) + " " + (wide ? 300 : 430) + ")"} onPointerDown={() => pick("shadow", i)} style={{ cursor: "pointer" }}>
               <circle r={24} fill={c} stroke={M.shadow === i ? "#FF5C8D" : INK} strokeWidth={3} />
             </g>
           ))}
           {GLOSS_COLORS.map((c, i) => (
-            <g key={c} data-makeup={"gloss" + i} transform={"translate(" + (wide ? 180 + i * 70 : 80 + i * 70) + " " + (wide ? 350 : 510) + ")"} onPointerDown={() => pick("gloss", i)} style={{ cursor: "pointer" }}>
-              <rect x={-10} y={-18} width={20} height={36} rx={8} fill={c} stroke={INK} strokeWidth={2.5} />
+            <g key={c} data-makeup={"gloss" + i} transform={"translate(" + (wide ? 160 + i * 64 : 56 + i * 56) + " " + (wide ? 352 : 508) + ")"} onPointerDown={() => pick("gloss", i)} style={{ cursor: "pointer" }}>
+              <rect x={-10} y={-18} width={20} height={36} rx={8} fill={c} stroke={M.gloss === i ? "#FF5C8D" : INK} strokeWidth={2.5} />
             </g>
           ))}
           {[0, 1, 2, 3].map((i) => (
-            <g key={i} data-makeup={"sticker" + i} transform={"translate(" + (wide ? 360 + i * 70 : 220 + (i % 2) * 60) + " " + (wide ? 350 : 500 + Math.floor(i / 2) * 56) + ")"} onPointerDown={() => pick("sticker", i)} style={{ cursor: "pointer" }}>
-              <circle r={24} fill="#FFFFFF" stroke="#F2B48C" strokeWidth={3} />
+            <g key={i} data-makeup={"sticker" + i} transform={"translate(" + (wide ? 340 + i * 64 : 188 + i * 52) + " " + (wide ? 352 : 508) + ")"} onPointerDown={() => pick("sticker", i)} style={{ cursor: "pointer" }}>
+              <circle r={22} fill="#FFFFFF" stroke="#F2B48C" strokeWidth={3} />
               {i === 0 && <path d={HEART} transform="scale(0.8)" fill="#FF7FAE" />}
               {i === 1 && <path d={STAR} transform="scale(0.7)" fill="#FFC94D" />}
               {i === 2 && <ellipse rx={10} ry={6} fill="#C7B0F5" />}
               {i === 3 && <Flower x={0} y={0} s={1.4} c="#FF9EBB" />}
             </g>
           ))}
-          <g data-makeup="wash" transform={"translate(" + (W - 70) + " " + (wide ? 340 : 590) + ")"} onPointerDown={() => pick("wash", 0)} style={{ cursor: "pointer" }}>
-            <circle r={30} fill="#FFFFFF" stroke="#5BAEE0" strokeWidth={4} />
+          <g data-makeup="wash" transform={"translate(" + (wide ? 700 : 200) + " " + (wide ? 340 : 590) + ")"} onPointerDown={() => pick("wash", 0)} style={{ cursor: "pointer" }}>
+            <circle r={28} fill="#FFFFFF" stroke="#5BAEE0" strokeWidth={4} />
             <rect x={-14} y={-10} width={28} height={20} rx={6} fill="#DDF3FF" stroke={INK} strokeWidth={2} />
           </g>
           {homeBtn(38, 38, 27)}
@@ -6814,14 +6860,14 @@ export default function App() {
             ))}
           </g>
           {[
-            { id: "heart", x: wide ? 120 : 50 },
-            { id: "star", x: wide ? 190 : 110 },
-            { id: "flower", x: wide ? 260 : 170 },
-            { id: "daisy", x: wide ? 330 : 230 },
-            { id: "rose", x: wide ? 400 : 290 },
+            { id: "heart", x: wide ? 120 : 42 },
+            { id: "star", x: wide ? 190 : 100 },
+            { id: "flower", x: wide ? 260 : 158 },
+            { id: "daisy", x: wide ? 330 : 216 },
+            { id: "rose", x: wide ? 400 : 274 },
           ].map((s) => (
             <g key={s.id} data-sticker={s.id} transform={"translate(" + s.x + " " + (wide ? 350 : 470) + ")"} onPointerDown={(e: PointerEvent<SVGGElement>) => { e.stopPropagation(); C.pick = s.id; }} style={{ cursor: "pointer" }}>
-              <circle r={26} fill={C.pick === s.id ? "#FFE0EC" : "#FFFFFF"} stroke="#FF5C8D" strokeWidth={3} />
+              <circle r={24} fill={C.pick === s.id ? "#FFE0EC" : "#FFFFFF"} stroke="#FF5C8D" strokeWidth={3} />
               {s.id === "heart" && <path d={HEART} transform="scale(0.7)" fill={C.color} />}
               {s.id === "star" && <path d={STAR} transform="scale(0.65)" fill={C.color} />}
               {s.id === "flower" && <Flower x={0} y={0} s={1.3} c={C.color} />}
@@ -6834,11 +6880,11 @@ export default function App() {
               <rect x={-8} y={-18} width={16} height={36} rx={4} fill={c} stroke={INK} strokeWidth={2} />
             </g>
           ))}
-          <g data-craft-mode="1" transform={"translate(" + (wide ? 700 : 340) + " " + (wide ? 350 : 470) + ")"} onPointerDown={(e: PointerEvent<SVGGElement>) => { e.stopPropagation(); C.mode = C.mode === "card" ? "crown" : "card"; C.bits = []; }} style={{ cursor: "pointer" }}>
-            <circle r={26} fill="#FFFFFF" stroke="#8E63D9" strokeWidth={3} />
+          <g data-craft-mode="1" transform={"translate(" + (wide ? 694 : 348) + " " + (wide ? 350 : 470) + ")"} onPointerDown={(e: PointerEvent<SVGGElement>) => { e.stopPropagation(); C.mode = C.mode === "card" ? "crown" : "card"; C.bits = []; }} style={{ cursor: "pointer" }}>
+            <circle r={24} fill="#FFFFFF" stroke="#8E63D9" strokeWidth={3} />
             <path d="M -12 8 L -12 -4 L -4 2 L 0 -10 L 4 2 L 12 -4 L 12 8 Z" fill="#FFE08A" stroke={INK} strokeWidth={1.6} />
           </g>
-          <g data-craft-reset="1" transform={"translate(" + (W - 60) + " 60)"} onPointerDown={(e: PointerEvent<SVGGElement>) => { e.stopPropagation(); C.bits = []; C.pick = null; }} style={{ cursor: "pointer" }}>
+          <g data-craft-reset="1" transform={"translate(" + (wide ? 756 : 340) + " " + (wide ? 350 : 600) + ")"} onPointerDown={(e: PointerEvent<SVGGElement>) => { e.stopPropagation(); C.bits = []; C.pick = null; }} style={{ cursor: "pointer" }}>
             <circle r={24} fill="#FFFFFF" stroke="#FF5C8D" strokeWidth={3} />
             <path d="M -8 2 A 10 10 0 1 1 6 -6" fill="none" stroke="#FF5C8D" strokeWidth={3} />
           </g>
@@ -6872,17 +6918,23 @@ export default function App() {
           {brush && (
             <g>
               <g transform={"translate(" + W / 2 + " " + (wide ? 180 : 270) + ") scale(" + (wide ? 2.1 : 2.4) + ")"}>
-                <Face guest={doll} happy={clean > 0.95} chewing={false} blink={false} time={t} look={look} />
-                <g transform="translate(0 16)">
-                  {[-16, -8, 0, 8, 16].map((x) => (
-                    <rect key={x} x={x - 3.2} y={0} width={6.4} height={10} rx={1.5} fill={clean > 0.7 ? "#FFFFFF" : "#FFF4DC"} stroke={INK} strokeWidth={1.2} />
+                <Face guest={doll} happy={false} chewing={false} blink={false} time={t} look={look} />
+                <g data-brush-smile="1">
+                  <ellipse cx={0} cy={16} rx={20} ry={10} fill={SKINS[look.skin]} stroke="none" />
+                  <path d="M -18 13 Q 0 32 18 13 Q 0 21 -18 13 Z" fill="#E36B86" stroke={INK} strokeWidth={1.8} strokeLinejoin="round" />
+                  <path d="M -14 15 Q 0 19 14 15" fill="none" stroke="#C94B6A" strokeWidth={1.1} />
+                  {clean > 0.05 && clean < 1 && [-16, -11, 12, 17, -8, 9].map((x, i) => (
+                    <circle key={"foam" + i} cx={x} cy={18 + (i % 2) * 5 + Math.sin(t * 7 + i) * 0.8} r={2.4 + (i % 3) * 0.4} fill="#FFFFFF" stroke="#C5E4F4" strokeWidth={0.6} opacity={0.95} />
+                  ))}
+                  {[-11, -6.5, -2.2, 2.2, 6.5, 11].map((x) => (
+                    <ellipse key={x} data-tooth="1" cx={x} cy={15.4 + Math.abs(x) * 0.12} rx={2.05} ry={2.7} fill={clean >= 1 ? "#FFFFFF" : "#FFF8EE"} stroke="#E7D3C4" strokeWidth={0.6} />
                   ))}
                 </g>
               </g>
               {clean > 0.05 && clean < 1 && [0, 1, 2, 3, 4, 5].map((i) => (
-                <circle key={i} cx={W / 2 - 50 + i * 20} cy={(wide ? 230 : 330) + Math.sin(t * 6 + i) * 6} r={8 + (i % 3)} fill="#FFFFFF" stroke="#BFE0F5" strokeWidth={2} opacity={0.85} />
+                <circle key={i} cx={W / 2 + (i < 3 ? -78 : 42) + (i % 3) * 16} cy={(wide ? 248 : 348) + Math.sin(t * 6 + i) * 4} r={8 + (i % 3)} fill="#FFFFFF" stroke="#BFE0F5" strokeWidth={2} opacity={0.92} />
               ))}
-              {clean >= 1 && <Sparkles x={W / 2} y={wide ? 200 : 290} t={t} n={10} spread={80} />}
+              {clean >= 1 && <Sparkles x={W / 2} y={wide ? 200 : 290} t={t} n={12} spread={86} />}
               <g transform={"translate(" + (hc ? hc.x : W / 2 + 90) + " " + (hc ? hc.y : (wide ? 300 : 460)) + ") rotate(-20)"}>
                 <ToothbrushArt />
               </g>
@@ -6917,7 +6969,7 @@ export default function App() {
                   </g>
                 )
               )}
-              <g data-dustpan="1" transform={"translate(" + (wide ? 620 : 250) + " " + (wide ? 320 : 560) + ")"}>
+              <g data-dustpan="1" transform={"translate(" + (wide ? 620 : 236) + " " + (wide ? 320 : 548) + ") scale(1.35)"}>
                 <path d="M -28 0 L 28 0 L 22 22 L -22 22 Z" fill="#E8A0C0" stroke={INK} strokeWidth={2.5} />
                 {sweep.current.dustpan > 0 && <circle r={6} fill="#C4A484" />}
               </g>
@@ -6929,7 +6981,7 @@ export default function App() {
                   </g>
                 )
               )}
-              <g data-trash="1" transform={"translate(" + (wide ? 700 : 330) + " " + (wide ? 250 : 470) + ")"}>
+              <g data-trash="1" transform={"translate(" + (wide ? 700 : 328) + " " + (wide ? 250 : 458) + ") scale(1.28)"}>
                 <rect x={-22} y={-8} width={44} height={48} rx={6} fill="#B8C4D4" stroke={INK} strokeWidth={2.5} />
                 <rect x={-26} y={-18} width={52} height={12} rx={4} fill="#8FA3C8" stroke={INK} strokeWidth={2.5} transform={t < sweep.current.trashOpenUntil ? "rotate(-28 -26 -12)" : undefined} />
                 {t < sweep.current.trashOpenUntil && <Sparkles x={0} y={-8} t={t} n={5} spread={28} />}
@@ -6999,32 +7051,32 @@ export default function App() {
           style={svgStyle}
         >
           <rect width={W} height={H} fill="#FFEAF3" />
-          <rect y={wide ? 250 : 430} width={W} height={H} fill="#F6D7C3" />
+          <rect y={wide ? 250 : 470} width={W} height={H} fill="#F6D7C3" />
           {/* window */}
           <g stroke={INK} strokeWidth={3}>
-            <rect x={wide ? 620 : 250} y={wide ? 28 : 36} width={wide ? 140 : 120} height={wide ? 100 : 110} rx={12} fill="#CFEAFA" />
-            <path d={"M " + (wide ? 690 : 310) + " " + (wide ? 28 : 36) + " L " + (wide ? 690 : 310) + " " + (wide ? 128 : 146)} />
-            <path d={"M " + (wide ? 620 : 250) + " " + (wide ? 78 : 90) + " L " + (wide ? 760 : 370) + " " + (wide ? 78 : 90)} />
-            <path d={"M " + (wide ? 612 : 242) + " " + (wide ? 28 : 36) + " Q " + (wide ? 600 : 228) + " " + (wide ? 80 : 100) + " " + (wide ? 618 : 248) + " " + (wide ? 128 : 150)} fill="#FFD3E3" />
-            <path d={"M " + (wide ? 768 : 378) + " " + (wide ? 28 : 36) + " Q " + (wide ? 780 : 392) + " " + (wide ? 80 : 100) + " " + (wide ? 762 : 372) + " " + (wide ? 128 : 150)} fill="#FFD3E3" />
+            <rect x={L.window.x} y={L.window.y} width={L.window.w} height={L.window.h} rx={12} fill="#CFEAFA" />
+            <path d={"M " + (L.window.x + L.window.w / 2) + " " + L.window.y + " L " + (L.window.x + L.window.w / 2) + " " + (L.window.y + L.window.h)} />
+            <path d={"M " + L.window.x + " " + (L.window.y + L.window.h / 2) + " L " + (L.window.x + L.window.w) + " " + (L.window.y + L.window.h / 2)} />
+            <path d={"M " + (L.window.x - 8) + " " + L.window.y + " Q " + (L.window.x - 20) + " " + (L.window.y + L.window.h / 2) + " " + (L.window.x - 4) + " " + (L.window.y + L.window.h + 4)} fill="#FFD3E3" />
+            <path d={"M " + (L.window.x + L.window.w + 8) + " " + L.window.y + " Q " + (L.window.x + L.window.w + 20) + " " + (L.window.y + L.window.h / 2) + " " + (L.window.x + L.window.w + 4) + " " + (L.window.y + L.window.h + 4)} fill="#FFD3E3" />
           </g>
-          <circle cx={wide ? 730 : 340} cy={wide ? 52 : 62} r={14} fill={bedroom.current.asleep ? "#F4F1C8" : "#FFE27A"} stroke="#F2C14E" strokeWidth={2} />
+          <circle cx={L.window.x + L.window.w - 22} cy={L.window.y + 22} r={12} fill={bedroom.current.asleep ? "#F4F1C8" : "#FFE27A"} stroke="#F2C14E" strokeWidth={2} />
           {bedroom.current.asleep && (
             <g>
               <rect width={W} height={H} fill="#2C3358" opacity={0.45} pointerEvents="none" />
               {[0, 1, 2, 3, 4].map((i) => (
-                <path key={i} d={STAR} transform={"translate(" + (wide ? 640 + i * 22 : 268 + i * 18) + " " + (wide ? 50 + (i % 2) * 16 : 58 + (i % 2) * 18) + ") scale(0.45)"} fill="#FFF3B8" />
+                <path key={i} d={STAR} transform={"translate(" + (L.window.x + 18 + i * 18) + " " + (L.window.y + 18 + (i % 2) * 16) + ") scale(0.45)"} fill="#FFF3B8" />
               ))}
             </g>
           )}
           {/* nightstand and lamp */}
           <g stroke={INK} strokeWidth={2.5} strokeLinejoin="round">
-            <rect x={wide ? 40 : 18} y={wide ? 210 : 300} width={70} height={54} rx={8} fill="#F2C99A" />
-            <rect x={wide ? 62 : 40} y={wide ? 168 : 258} width={10} height={44} fill="#E0AC72" />
-            <path d={"M " + (wide ? 48 : 26) + " " + (wide ? 168 : 258) + " L " + (wide ? 86 : 64) + " " + (wide ? 168 : 258) + " L " + (wide ? 78 : 56) + " " + (wide ? 146 : 236) + " L " + (wide ? 56 : 34) + " " + (wide ? 146 : 236) + " Z"} fill="#FFE08A" />
+            <rect x={wide ? 22 : 16} y={wide ? 228 : 188} width={64} height={50} rx={8} fill="#F2C99A" />
+            <rect x={wide ? 48 : 42} y={wide ? 186 : 146} width={10} height={44} fill="#E0AC72" />
+            <path d={"M " + (wide ? 34 : 28) + " " + (wide ? 186 : 146) + " L " + (wide ? 72 : 66) + " " + (wide ? 186 : 146) + " L " + (wide ? 64 : 58) + " " + (wide ? 164 : 124) + " L " + (wide ? 42 : 36) + " " + (wide ? 164 : 124) + " Z"} fill="#FFE08A" />
           </g>
           {/* rug */}
-          <ellipse cx={W / 2} cy={wide ? 340 : 560} rx={wide ? 180 : 140} ry={wide ? 28 : 34} fill="#FFD3E3" stroke="#F2A8C4" strokeWidth={3} />
+          <ellipse cx={W / 2} cy={wide ? 340 : 548} rx={wide ? 180 : 140} ry={wide ? 28 : 30} fill="#FFD3E3" stroke="#F2A8C4" strokeWidth={3} />
 
           {/* bed */}
           <g data-bed="1">
@@ -7079,29 +7131,29 @@ export default function App() {
             </g>
           )}
 
-          <g data-sleep="1" transform={"translate(" + (wide ? 740 : 70) + " " + (wide ? 70 : 590) + ")"} style={{ cursor: "pointer" }}>
+          <g data-sleep="1" transform={"translate(" + L.sleep.x + " " + L.sleep.y + ")"} style={{ cursor: "pointer" }}>
             <circle r={30} fill="#FFFFFF" stroke="#8E63D9" strokeWidth={4} />
             <path d="M 6 -12 A 14 14 0 1 0 6 12 A 10 10 0 1 1 6 -12" fill="#FFE08A" stroke={INK} strokeWidth={2} />
           </g>
-          <g data-vanity="1" transform={"translate(" + (wide ? 100 : 330) + " " + (wide ? 300 : 168) + ")"}>
-            <rect x={-62} y={18} width={124} height={16} rx={4} fill="#F2C99A" stroke={INK} strokeWidth={2.5} />
-            <rect x={-50} y={34} width={10} height={36} fill="#E0AC72" stroke={INK} strokeWidth={2} />
-            <rect x={40} y={34} width={10} height={36} fill="#E0AC72" stroke={INK} strokeWidth={2} />
-            <ellipse cy={-18} rx={34} ry={40} fill="#E8F6FF" stroke={INK} strokeWidth={3} />
-            <ellipse cy={-18} rx={24} ry={30} fill="#FFFFFF" opacity={0.55} />
-            <g data-go="comb" transform="translate(-28 8) scale(0.55)"><CombArt /></g>
-            <g data-go="makeup" transform="translate(8 4)">
+          <g data-vanity="1" transform={"translate(" + L.vanity.x + " " + L.vanity.y + ")"}>
+            <rect x={-54} y={16} width={108} height={14} rx={4} fill="#F2C99A" stroke={INK} strokeWidth={2.5} />
+            <rect x={-44} y={30} width={9} height={32} fill="#E0AC72" stroke={INK} strokeWidth={2} />
+            <rect x={35} y={30} width={9} height={32} fill="#E0AC72" stroke={INK} strokeWidth={2} />
+            <ellipse cy={-16} rx={30} ry={34} fill="#E8F6FF" stroke={INK} strokeWidth={3} />
+            <ellipse cy={-16} rx={20} ry={24} fill="#FFFFFF" opacity={0.55} />
+            <g data-go="comb" transform="translate(-24 8) scale(0.5)"><CombArt /></g>
+            <g data-go="makeup" transform="translate(6 4)">
               <rect x={-8} y={-6} width={16} height={12} rx={3} fill="#FF8FB1" stroke={INK} strokeWidth={1.6} />
               <rect x={12} y={-4} width={8} height={14} rx={3} fill="#FF9EBB" stroke={INK} strokeWidth={1.6} />
-              <path d={STAR} transform="translate(28 2) scale(0.4)" fill="#FFC94D" stroke={INK} strokeWidth={1.4} />
+              <path d={STAR} transform="translate(26 2) scale(0.38)" fill="#FFC94D" stroke={INK} strokeWidth={1.4} />
             </g>
           </g>
           {bedroom.current.asleep && (
             <g data-sleeping="1" pointerEvents="none">
-              <g transform={"translate(" + (L.bed.x + L.bed.w / 2) + " " + (L.bed.y + 78) + ") scale(0.7)"}>
-                <Face guest={doll} happy={true} chewing={false} blink={true} time={t} look={look} />
+              <g transform={"translate(" + (L.bed.x + L.bed.w / 2) + " " + (L.bed.y + 70) + ") scale(0.7)"}>
+                <Face guest={doll} happy={false} chewing={false} blink={true} time={t} look={look} />
               </g>
-              <text x={L.bed.x + L.bed.w / 2 + 40} y={L.bed.y + 40} fill="#FFFFFF" fontSize={28} fontFamily="sans-serif">Zzz</text>
+              <text x={L.bed.x + L.bed.w / 2 + 36} y={L.bed.y + 28} fill="#FFE08A" stroke="#C9A6FF" strokeWidth={1.2} fontSize={30} fontFamily="sans-serif" fontWeight={700}>Zzz</text>
             </g>
           )}
 
@@ -7138,14 +7190,15 @@ export default function App() {
     const P = pond.current;
     const L = pondLayout(wide);
     const boat = { x: L.boat0.x + (L.boat1.x - L.boat0.x) * P.boatP, y: L.boat0.y + (L.boat1.y - L.boat0.y) * P.boatP };
-    const dollScale = wide ? 0.72 : 0.68;
+    const onIsland = !P.boarded && (P.phase === "island" || P.boatP > 0.5);
+    const dollScale = onIsland ? (wide ? 0.62 : 0.58) : wide ? 0.72 : 0.68;
     const dollAt = P.boarded
       ? { x: boat.x, y: boat.y - 62 }
-      : P.phase === "island" || P.boatP > 0.5
+      : onIsland
         ? L.dollIsland
         : L.dollDock;
     const dip = P.phase === "bite" ? 10 + Math.sin(t * 14) * 6 : Math.sin(t * 3) * 3;
-    const rodTip = { x: dollAt.x + 46 * dollScale, y: dollAt.y - 34 * dollScale };
+    const rodTip = pondRodTip(dollAt, dollScale);
     const fishing = P.phase === "dock" || P.phase === "wait" || P.phase === "bite";
     return (
       <div style={wrapStyle}>
@@ -7168,7 +7221,7 @@ export default function App() {
         >
           <defs>
             <clipPath id="boatSitClip" clipPathUnits="userSpaceOnUse">
-              <rect x={-80} y={-90} width={160} height={175} />
+              <rect x={-110} y={-100} width={220} height={214} />
             </clipPath>
           </defs>
           <rect width={W} height={H} fill="#BFE6FA" />
@@ -7201,7 +7254,7 @@ export default function App() {
 
           {/* picnic island */}
           <g data-island="1" transform={"translate(" + L.island.x + " " + L.island.y + ")"}>
-            <ellipse cy={28} rx={wide ? 110 : 92} ry={wide ? 36 : 32} fill="#8FCB6A" stroke={INK} strokeWidth={2.5} />
+            <ellipse cy={28} rx={wide ? 124 : 112} ry={wide ? 42 : 44} fill="#8FCB6A" stroke={INK} strokeWidth={2.5} />
             <ellipse cx={-28} cy={8} rx={22} ry={28} fill="#5FA85A" />
             <rect x={-34} y={8} width={12} height={28} fill="#8A5A32" />
             <rect x={-36} y={36} width={70} height={18} rx={4} fill="#FFD3E3" stroke={INK} strokeWidth={2} />
@@ -7236,14 +7289,11 @@ export default function App() {
           )}
 
           {(P.phase === "wait" || P.phase === "bite") && (
-            <g>
-              <path d={"M " + rodTip.x + " " + rodTip.y + " Q " + ((rodTip.x + P.bobX) / 2) + " " + (rodTip.y + 28) + " " + P.bobX + " " + (P.bobY + dip)} fill="none" stroke="#F2B48C" strokeWidth={2} />
-              <g data-bobber="1" transform={"translate(" + P.bobX + " " + (P.bobY + dip) + ")"}>
-                <circle r={28} fill="transparent" />
-                <circle r={10} fill="#FF5C8D" stroke={INK} strokeWidth={2.5} />
-                <circle cy={-6} r={6} fill="#FFFFFF" stroke={INK} strokeWidth={2} />
-                {P.phase === "bite" && <circle r={22} fill="none" stroke="#FFF3B8" strokeWidth={4} opacity={0.7 + 0.3 * Math.sin(t * 10)} />}
-              </g>
+            <g data-bobber="1" transform={"translate(" + P.bobX + " " + (P.bobY + dip) + ")"}>
+              <circle r={28} fill="transparent" />
+              <circle r={10} fill="#FF5C8D" stroke={INK} strokeWidth={2.5} />
+              <circle cy={-6} r={6} fill="#FFFFFF" stroke={INK} strokeWidth={2} />
+              {P.phase === "bite" && <circle r={22} fill="none" stroke="#FFF3B8" strokeWidth={4} opacity={0.7 + 0.3 * Math.sin(t * 10)} />}
             </g>
           )}
 
@@ -7275,9 +7325,30 @@ export default function App() {
               <RowboatArt t={t} paddling={P.phase === "rowing"} layer="front" />
             </g>
           )}
+          {P.boarded && [-1, 1].map((side) => {
+            const wave = P.friends ? Math.sin(t * 8) * 12 : 0;
+            const rot = (((side === 1 ? -118 + wave : 28) * Math.PI) / 180);
+            const hx = side * 23 - 44 * Math.sin(rot);
+            const hy = 44 + 44 * Math.cos(rot);
+            const x = dollAt.x + hx * dollScale;
+            const y = dollAt.y + hy * dollScale;
+            const ang = side === 1 ? -46 : 46;
+            return (
+              <g key={side} data-held-oar="1" transform={"translate(" + x + " " + y + ") rotate(" + ang + ")"} pointerEvents="none">
+                <path d="M 0 -8 L 0 48" stroke="#8A5A32" strokeWidth={5.2} strokeLinecap="round" />
+                <ellipse cy={58} rx={10} ry={15} fill="#C9925A" stroke={INK} strokeWidth={2.2} />
+              </g>
+            );
+          })}
+          {(P.phase === "wait" || P.phase === "bite") && (
+            <g pointerEvents="none">
+              <path data-fish-line="1" d={"M " + rodTip.x + " " + rodTip.y + " Q " + ((rodTip.x + P.bobX) / 2) + " " + (Math.min(rodTip.y, P.bobY) - 18) + " " + P.bobX + " " + (P.bobY + dip)} fill="none" stroke="#E8A06A" strokeWidth={2.2} />
+              <circle data-rod-tip="1" cx={rodTip.x} cy={rodTip.y} r={2.6} fill="#C9925A" stroke={INK} strokeWidth={1.2} />
+            </g>
+          )}
 
           {P.friends && P.phase !== "rowing" && (
-            <g transform={"translate(" + (P.phase === "island" ? L.island.x - 70 : L.dock.x + 40) + " " + (P.phase === "island" ? L.island.y + 42 : L.dock.y + 86) + ") scale(0.48)"} pointerEvents="none">
+            <g transform={"translate(" + (P.phase === "island" ? L.island.x - 78 : L.dock.x + 40) + " " + (P.phase === "island" ? L.island.y + 52 : L.dock.y + 86) + ") scale(0.48)"} pointerEvents="none">
               <GardenFriend guest={guests.current[1]} look={look} t={t} act="cheer" actT={t} walk={0} face={1} tool={null} />
             </g>
           )}
