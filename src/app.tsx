@@ -12,7 +12,7 @@ type Kind = "tea" | "treat";
 type Animal = "doll" | "bunny" | "kitty" | "unicorn";
 type Part = "skin" | "hair" | "outfit" | "head" | "glasses" | "shoes";
 type Look = Record<Part, number> & { role: number };
-type Screen = "home" | "tea" | "dress" | "bath" | "toys" | "puzzle" | "garden" | "pets" | "dishes" | "quest";
+type Screen = "home" | "tea" | "dress" | "bath" | "toys" | "puzzle" | "garden" | "pets" | "dishes" | "quest" | "kitchen";
 
 interface Item {
   kind: Kind;
@@ -157,6 +157,7 @@ function Treat({ id }: { id: string }) {
 }
 
 function ItemArt({ item }: { item: Item }) {
+  if (item.id === "veggiedish") return <g transform="translate(0 6) scale(0.8)"><StewPlateArt /></g>;
   if (item.id === "corn" || item.id === "tomato")
     return (
       <g transform="scale(0.95)">
@@ -1612,12 +1613,13 @@ function gardenToolPos(wide: boolean): Record<string, { x: number; y: number }> 
 }
 
 // Tea party shelf: the usual 7 items, plus harvested garden tea, corn and tomatoes.
-function teaShelf(wide: boolean, basket: Record<Crop, number>, homegrown: boolean = false): { item: Item; x: number; y: number; s: number }[] {
+function teaShelf(wide: boolean, basket: Record<Crop, number>, homegrown: boolean = false, dish: boolean = false): { item: Item; x: number; y: number; s: number }[] {
   const teas = ITEMS.filter((it) => it.kind === "tea");
   const treats = ITEMS.filter((it) => it.kind === "treat");
   if (basket.tea > 0) teas.push(GARDEN_TEA);
   if (homegrown) teas.push(HOMEGROWN_TEA);
   for (const c of ["corn", "tomato"] as Crop[]) if (basket[c] > 0) treats.push(CROP_SNACKS[c]);
+  if (dish) treats.push(VEGGIE_DISH);
   const out: { item: Item; x: number; y: number; s: number }[] = [];
   if (wide) {
     const all = [...teas, ...treats];
@@ -1640,7 +1642,9 @@ function teaShelf(wide: boolean, basket: Record<Crop, number>, homegrown: boolea
   const row = (list: Item[], y: number, gap: number, s: number) =>
     list.forEach((item, i) => out.push({ item, x: 200 + (i - (list.length - 1) / 2) * gap, y, s }));
   row(teas, 510, teas.length > 3 ? 94 : 125, teas.length > 3 ? 0.9 : 1);
-  row(treats, 598, treats.length > 4 ? 68 : 97, treats.length > 4 ? 0.86 : 1);
+  // v1.3.0: keep every treat on screen, even with garden corn, tomatoes and the veggie dish.
+  const tGap = treats.length > 5 ? Math.min(68, 300 / (treats.length - 1)) : treats.length > 4 ? 68 : 97;
+  row(treats, 598, tGap, treats.length > 5 ? Math.min(0.86, tGap / 72) : treats.length > 4 ? 0.86 : 1);
   return out;
 }
 
@@ -1846,13 +1850,14 @@ function PlantArt({ crop, stage, g, t, wet }: { crop: Crop | null; stage: PlotSt
 
 // ======================= v1.2.0 =======================
 
-type NudgeKind = "garden" | "pets" | "dishes" | "bath" | "quest";
+type NudgeKind = "garden" | "pets" | "dishes" | "bath" | "quest" | "kitchen";
 const NUDGES: Record<NudgeKind, string> = {
   garden: "You did it! Can you help water a real plant with a grown-up?",
   pets: "You did it! Can you help feed a real pet with a grown-up?",
   dishes: "You did it! Can you help wash a real cup today, with a grown-up?",
   bath: "You did it! Can you help clean the real bathroom with a grown-up?",
   quest: "You did it! Can you make real tea with a grown-up?",
+  kitchen: "Yum! Can you help wash a real vegetable in the kitchen today, with a grown-up?",
 };
 
 const HOMEGROWN_TEA: Item = { kind: "tea", id: "homegrown", say: "homegrown tea", color: "#D9A441", dark: "#9A6A1E" };
@@ -2315,6 +2320,7 @@ function NudgeIcon({ kind }: { kind: NudgeKind }) {
   if (kind === "pets") return <g transform="scale(0.75)"><PetBowlArt kind="food" level={1} /></g>;
   if (kind === "dishes") return <g transform="scale(0.8)"><DishArt kind="cup" stage={3} /></g>;
   if (kind === "bath") return <g transform="scale(0.7)"><SpongeArt /></g>;
+  if (kind === "kitchen") return <g transform="translate(0 2) scale(0.62)"><StewPlateArt /></g>;
   return <g transform="scale(0.7)"><Teapot color="#D9A441" dark="#9A6A1E" /></g>;
 }
 
@@ -2355,6 +2361,250 @@ function QuestIcon() {
   );
 }
 
+
+// ======================= v1.3.0: Garden -> Kitchen =======================
+
+type KCrop = "corn" | "tomato";
+// stage: 0 in the basket, 1 washed, 2 in the pot
+interface KVeg {
+  crop: KCrop;
+  stage: number;
+}
+interface Kitchen {
+  vegs: KVeg[];
+  starter: boolean;
+  cookAt: number;
+  cooked: boolean;
+  plated: boolean;
+  platedAt: number;
+  fx: { kind: "splash" | "spark"; x: number; y: number; born: number }[];
+  nudged: boolean;
+}
+interface KCarry {
+  i: number;
+  x: number;
+  y: number;
+  startX: number;
+  startY: number;
+  moved: boolean;
+}
+
+const COOK_TIME = 3.2;
+const VEGGIE_DISH: Item = { kind: "treat", id: "veggiedish", say: "the veggie dish", color: "#F2A65A", dark: "#C9762E" };
+
+function kitchenLayout(wide: boolean) {
+  if (wide)
+    return {
+      basket: { x: 125, y: 318 },
+      basketPos: [0, 1, 2, 3].map((i) => ({ x: 92 + (i % 2) * 66, y: 302 + Math.floor(i / 2) * 36 })),
+      sink: { x: 270, y: 92, w: 240, h: 140 },
+      washedPos: [0, 1, 2, 3].map((i) => ({ x: 312 + (i % 2) * 156, y: 140 + Math.floor(i / 2) * 56 })),
+      stove: { x: 540, y: 168, w: 220, h: 150 },
+      pot: { x: 650, y: 150 },
+      plate: { x: 650, y: 318 },
+    };
+  return {
+    basket: { x: 200, y: 462 },
+    basketPos: [0, 1, 2, 3].map((i) => ({ x: 146 + i * 36, y: 440 })),
+    sink: { x: 25, y: 92, w: 350, h: 140 },
+    washedPos: [0, 1, 2, 3].map((i) => ({ x: 70 + i * 87, y: 166 })),
+    stove: { x: 25, y: 282, w: 350, h: 104 },
+    pot: { x: 200, y: 276 },
+    plate: { x: 200, y: 572 },
+  };
+}
+
+function PotArt({ food, cooked, t, cooking }: { food: number; cooked: boolean; t: number; cooking: boolean }) {
+  return (
+    <g stroke={INK} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round">
+      <path d="M -50 -22 L -64 -22 M 50 -22 L 64 -22" strokeWidth={6} />
+      <path d="M -50 -30 L 50 -30 L 46 18 Q 0 34 -46 18 Z" fill={cooked ? "#F2A65A" : "#E8614F"} />
+      <ellipse cy={-30} rx={52} ry={12} fill="#C9D3DE" />
+      {food > 0 && <ellipse cy={-30} rx={44} ry={8} fill={cooked ? "#E8954A" : "#8FBF6A"} stroke="none" />}
+      {food > 0 && cooking && !cooked && [0, 1, 2].map((k) => <circle key={k} cx={-24 + k * 24} cy={-31 + Math.sin(t * 8 + k * 2) * 2} r={4 + (Math.sin(t * 6 + k) + 1)} fill="#FFF3C4" stroke="none" />)}
+      {food > 0 && cooked && (
+        <g stroke="none">
+          <circle cx={-18} cy={-31} r={6} fill="#FFD34D" />
+          <circle cx={12} cy={-32} r={6} fill="#F4505E" />
+          <circle cx={-2} cy={-29} r={5} fill="#FFD34D" />
+        </g>
+      )}
+      {food > 0 && [0, 1, 2].map((k) => {
+        const p = (t * 0.5 + k / 3) % 1;
+        return <path key={"s" + k} d={"M " + (-26 + k * 26) + " -42 q 8 -10 0 -20 q -8 -10 0 -20"} fill="none" stroke="#FFFFFF" strokeWidth={4} opacity={(cooked ? 0.5 : 0.85) * (1 - p)} transform={"translate(0 " + (-p * 18) + ")"} />;
+      })}
+    </g>
+  );
+}
+
+function StewPlateArt({ s }: { s?: number }) {
+  return (
+    <g transform={"scale(" + (s || 1) + ")"} stroke={INK} strokeWidth={2.5} strokeLinejoin="round">
+      <ellipse rx={52} ry={20} fill="#FFFFFF" />
+      <ellipse rx={38} ry={13} fill="#F4F8FC" stroke="#D6E2EE" strokeWidth={2} />
+      <ellipse cy={-1} rx={32} ry={10} fill="#E8954A" stroke="none" />
+      <circle cx={-14} cy={-2} r={6} fill="#FFD34D" />
+      <circle cx={10} cy={-4} r={6} fill="#F4505E" />
+      <circle cx={0} cy={3} r={5} fill="#7BCB62" />
+      <circle cx={20} cy={2} r={4} fill="#FFD34D" />
+      <path d="M -8 -12 q 4 -6 0 -12 M 8 -12 q 4 -6 0 -12" fill="none" stroke="#E0B48A" strokeWidth={2.5} strokeLinecap="round" />
+    </g>
+  );
+}
+
+function StoveIcon() {
+  return (
+    <g stroke={INK} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round">
+      <rect x={-40} y={-14} width={80} height={52} rx={8} fill="#FFFFFF" />
+      <rect x={-40} y={-14} width={80} height={12} fill="#F2B48C" />
+      <circle cx={-18} cy={16} r={7} fill="#5A4A6A" stroke="none" />
+      <circle cx={18} cy={16} r={7} fill="#5A4A6A" stroke="none" />
+      <path d="M -44 -22 L -34 -22 M 34 -22 L 44 -22" strokeWidth={5} />
+      <path d="M -34 -22 L 34 -22 L 31 -44 L -31 -44 Z" fill="#E8614F" />
+      <ellipse cy={-44} rx={33} ry={7} fill="#C9D3DE" />
+      <g transform="translate(22 -52) scale(0.42)"><CropArt crop="corn" /></g>
+      <g transform="translate(-12 -50) scale(0.42)"><CropArt crop="tomato" /></g>
+    </g>
+  );
+}
+
+function BasketToKitchenIcon() {
+  return (
+    <g stroke={INK} strokeWidth={2.5} strokeLinejoin="round">
+      <g transform="translate(-14 4) scale(0.62)">
+        <BasketArt basket={{ tea: 0, corn: 1, tomato: 1 }} />
+      </g>
+      <path d="M 4 10 L 16 10 M 11 4 L 17 10 L 11 16" fill="none" stroke="#FF5C8D" strokeWidth={4} strokeLinecap="round" />
+      <g transform="translate(24 -8) scale(0.42)">
+        <PotArt food={0} cooked={false} t={0} cooking={false} />
+      </g>
+    </g>
+  );
+}
+
+
+// ======================= v1.3.0: tea-party friends help in the garden =======================
+
+type HelperAct = "idle" | "walk" | "dig" | "plant" | "water" | "cheer";
+interface Helper {
+  i: number;
+  x: number;
+  y: number;
+  tx: number;
+  ty: number;
+  face: number;
+  act: HelperAct;
+  actAt: number;
+  plot: number;
+  crop: Crop;
+  walkPhase: number;
+  doneApplied: boolean;
+}
+interface Helpers {
+  list: Helper[];
+  auto: boolean;
+  nextCrop: number;
+  cheerUntil: number;
+}
+
+const HELPER_CROPS: Crop[] = ["corn", "tomato", "tea"];
+
+function helperHome(wide: boolean): { x: number; y: number }[] {
+  // Standing spots on the grass just below the plots.
+  // v1.3.0: waiting spots down on the grass path, so the friends visibly walk up to the plots and back.
+  return wide
+    ? [0, 1, 2, 3].map((i) => ({ x: 250 + i * 120, y: 262 }))
+    : [0, 1, 2, 3].map((i) => ({ x: 58 + i * 92, y: 394 }));
+}
+
+function makeHelpers(wide: boolean): Helpers {
+  return {
+    list: helperHome(wide).map((p, i) => ({ i, x: p.x, y: p.y, tx: p.x, ty: p.y, face: 1, act: "idle" as HelperAct, actAt: -9, plot: -1, crop: "corn" as Crop, walkPhase: 0, doneApplied: false })),
+    auto: false,
+    nextCrop: 0,
+    cheerUntil: -9,
+  };
+}
+
+// Full-body friend with two arms and two walking legs. Drawn with feet at y=0, about 120 tall.
+function GardenFriend({ guest, look, t, act, actT, walk, face, tool }: { guest: Guest; look: Look; t: number; act: HelperAct; actT: number; walk: number; face: number; tool: string | null }) {
+  const isDoll = guest.animal === "doll";
+  const skin = isDoll ? SKINS[look.skin] : guest.fur;
+  const dress = isDoll ? outfitColor(look) : guest.dress;
+  const arm = isDoll ? dollArmColors(look) : { upper: guest.fur, fore: guest.fur, hand: guest.fur };
+  const moving = act === "walk";
+  const swing = moving ? Math.sin(walk) : 0;
+  const bob = moving ? -Math.abs(Math.sin(walk)) * 2.5 : act === "cheer" ? -Math.abs(Math.sin(t * 8)) * 5 : 0;
+  const work = act === "dig" || act === "plant" || act === "water" ? (Math.sin(actT * 9) + 1) / 2 : 0;
+  // Arm angles: 0 = hanging down. Positive swings forward.
+  let a1 = 10 + swing * 26;
+  let a2 = 10 - swing * 26;
+  if (act === "dig") { a1 = 30 + work * 40; a2 = 20 + work * 40; }
+  if (act === "plant") { a1 = 55 + work * 25; a2 = 35 + work * 30; }
+  if (act === "water") { a1 = 60; a2 = 45 + work * 10; }
+  if (act === "cheer") { a1 = 150 + Math.sin(t * 10) * 10; a2 = -150 - Math.sin(t * 10) * 10; }
+  const bend = act === "dig" || act === "plant" || act === "water" ? 18 : 12;
+  const legA = swing * 34;
+  const liftL = moving ? Math.max(0, Math.sin(walk)) * 4 : 0;
+  const liftR = moving ? Math.max(0, -Math.sin(walk)) * 4 : 0;
+  const Arm = ({ side, ang, color }: { side: number; ang: number; color: { upper: string; fore: string; hand: string } }) => (
+    <g data-garden-arm={side === 1 ? "right" : "left"} transform={"translate(" + side * 21 + " -73) rotate(" + side * ang + ")"} stroke={INK} strokeWidth={2.2} strokeLinecap="round">
+      <path d="M 0 0 L 0 16" stroke={color.upper} strokeWidth={9} />
+      <g transform={"translate(0 16) rotate(" + -side * bend + ")"}>
+        <path d="M 0 0 L 0 15" stroke={color.fore} strokeWidth={8.5} />
+        <circle cy={17} r={5.6} fill={color.hand} />
+        {tool && side === 1 && (
+          <g transform={"translate(4 17) rotate(" + -(side * ang) + " ) scale(0.72)"}>
+            {tool === "shovel" ? <ShovelArt /> : tool === "can" ? <WateringCanArt /> : <SeedPacketArt crop={tool.slice(5) as Crop} />}
+          </g>
+        )}
+      </g>
+    </g>
+  );
+  return (
+    <g transform={"translate(0 " + bob + ") scale(" + face + " 1)"} strokeLinejoin="round">
+      {/* legs */}
+      <g stroke={INK} strokeWidth={2.2} strokeLinecap="round">
+        {[-1, 1].map((s) => (
+          <g key={s} data-garden-leg={s === 1 ? "right" : "left"} transform={"translate(" + s * 7 + " -31) rotate(" + (s === -1 ? legA : -legA) + ")"}>
+            <path d="M 0 0 L 0 23" stroke={skin} strokeWidth={7.5} />
+            <g transform={"translate(0 " + -(s === -1 ? liftL : liftR) + ")"}>
+              <ellipse cx={3} cy={26} rx={8.5} ry={4.8} fill={isDoll ? "#E85C8A" : skin} />
+            </g>
+          </g>
+        ))}
+      </g>
+      {/* back arm (left) */}
+      <Arm side={-1} ang={a2} color={arm} />
+      {/* body */}
+      <g stroke={INK} strokeWidth={2.4} strokeLinejoin="round">
+        {isDoll ? <OutfitBack look={look} /> : null}
+        <path d="M -14 -78 Q -22 -50 -21 -44 L 21 -44 Q 22 -50 14 -78 Z" fill={dress} />
+        {isDoll ? <g transform="translate(0 -78) scale(0.62)"><Outfit look={look} /></g> : null}
+      </g>
+      {/* head */}
+      <g transform="translate(0 -96) scale(0.62)">
+        <Face guest={isDoll ? { ...guest, fur: skin } : guest} happy={act !== "idle" || false} chewing={false} blink={(t + guest.voice) % 3.7 < 0.14} time={t} look={isDoll ? look : undefined} />
+      </g>
+      {/* front arm (right) */}
+      <Arm side={1} ang={a1} color={arm} />
+    </g>
+  );
+}
+
+function HelperButtonIcon() {
+  return (
+    <g>
+      <g transform="translate(-8 22) scale(0.42)">
+        <GardenFriend guest={{ name: "Mochi", animal: "kitty", fur: "#FBD38A", inner: "#F9A8A8", dress: "#B79CF2", voice: 1.3 } as Guest} look={START_LOOK} t={0} act="dig" actT={0.1} walk={0} face={1} tool="shovel" />
+      </g>
+      <g transform="translate(18 8) scale(0.5)">
+        <WateringCanArt />
+      </g>
+    </g>
+  );
+}
+
 export default function App() {
   const theme = useGrokTheme();
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -2386,9 +2636,31 @@ export default function App() {
   const bathFx = useRef<Bubble[]>([]);
   const bathNudged = useRef<boolean>(false);
 
+  // ---------- v1.3.0 state ----------
+  const kitchen = useRef<Kitchen | null>(null);
+  const kcarry = useRef<KCarry | null>(null);
+  const dishBrought = useRef<boolean>(false);
+
+  // v1.3.0: a nudge belongs to the room it was scheduled in. Changing rooms cancels it.
+  const nudgeRoom = useRef<Screen | null>(null);
+  const clearNudge = () => {
+    window.clearTimeout(nudgeTimer.current);
+    nudgeTimer.current = 0;
+    nudgeRef.current = null;
+    nudgeRoom.current = null;
+    try {
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    } catch {
+      // ignore
+    }
+  };
+
   const nudge = (kind: NudgeKind, delay: number) => {
     window.clearTimeout(nudgeTimer.current);
+    const room = screenRef.current;
+    nudgeRoom.current = room;
     nudgeTimer.current = window.setTimeout(() => {
+      if (screenRef.current !== room) return;
       if (mutedRef.current) {
         nudgeRef.current = { kind, at: time.current };
         return;
@@ -2704,6 +2976,8 @@ export default function App() {
 
       const s = sound.current;
       if (s) s.pour.gain.setTargetAtTime(pouring && !mutedRef.current ? 0.35 : 0, s.ctx.currentTime, 0.04);
+      if (screenRef.current === "kitchen") kitchenCheck();
+      updateHelpers(dt);
       setTick((n) => (n + 1) % 100000);
       raf = requestAnimationFrame(frame);
     };
@@ -2907,6 +3181,12 @@ export default function App() {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
       // ignore
+    }
+    for (const h of helpers.current.list) {
+      if (Math.hypot(q.x - h.x, q.y - (h.y - 55)) < 46) {
+        startHelpers();
+        return;
+      }
     }
     const tools = gardenToolPos(wide);
     for (const id of Object.keys(tools)) {
@@ -3348,9 +3628,292 @@ export default function App() {
     }
   };
 
+  // ----- v1.3.0 kitchen -----
+  const kitchenCheck = () => {
+    const K = kitchen.current;
+    if (!K) return;
+    if (K.cookAt < 0 && K.vegs.length > 0 && K.vegs.every((v) => v.stage === 2)) {
+      K.cookAt = time.current;
+      say("Stir, stir! Cooking!", 1.5);
+      note(300, 0, 0.3, 0.1, 200);
+    }
+    if (!K.cooked && K.cookAt >= 0 && time.current - K.cookAt >= COOK_TIME) {
+      K.cooked = true;
+      cheer(0.1);
+      say("Yummy! All cooked! Put it on the plate!", 1.5);
+    }
+  };
+
+  const kitchenPlate = () => {
+    const K = kitchen.current;
+    if (!K || !K.cooked || K.plated) return;
+    K.plated = true;
+    K.platedAt = time.current;
+    dishBrought.current = true;
+    cheer(0.2);
+    say("Veggie stew is ready! Let's take it to the tea party!", 1.4);
+    if (!K.nudged) {
+      K.nudged = true;
+      nudge("kitchen", 3.0);
+    }
+  };
+
+  const kitchenWash = (i: number) => {
+    const K = kitchen.current;
+    if (!K) return;
+    const v = K.vegs[i];
+    if (v.stage !== 0) return;
+    v.stage = 1;
+    const L = kitchenLayout(wide);
+    const cx = L.sink.x + L.sink.w / 2;
+    const cy = L.sink.y + L.sink.h / 2;
+    for (let k = 0; k < 10; k++) K.fx.push({ kind: "splash", x: cx + (Math.random() - 0.5) * 120, y: cy + (Math.random() - 0.5) * 50, born: time.current });
+    for (let k = 0; k < 4; k++) K.fx.push({ kind: "spark", x: cx + (Math.random() - 0.5) * 140, y: cy + (Math.random() - 0.5) * 60, born: time.current });
+    note(900, 0, 0.25, 0.1, 1300);
+    note(1400, 0.12, 0.15, 0.08, 1800);
+    say("Splash! All washed!", 1.5);
+  };
+
+  const kitchenPot = (i: number) => {
+    const K = kitchen.current;
+    if (!K) return;
+    const v = K.vegs[i];
+    if (v.stage === 0) {
+      // Not washed yet: wash it first, kindly.
+      kitchenWash(i);
+      return;
+    }
+    if (v.stage !== 1) return;
+    v.stage = 2;
+    note(420, 0, 0.14, 0.16, 300);
+    say("Into the pot!", 1.5);
+    kitchenCheck();
+  };
+
+  const kitchenVegPos = (i: number) => {
+    const K = kitchen.current!;
+    const L = kitchenLayout(wide);
+    const v = K.vegs[i];
+    const same = K.vegs.map((q, j) => ({ q, j })).filter((o) => o.q.stage === v.stage).map((o) => o.j);
+    const k = Math.max(0, same.indexOf(i));
+    if (v.stage === 0) return L.basketPos[Math.min(k, 3)];
+    if (v.stage === 1) return L.washedPos[Math.min(k, 3)];
+    return { x: L.pot.x - 24 + k * 16, y: L.pot.y - 30 };
+  };
+
+  const kitchenDown = (e: PointerEvent<SVGSVGElement>) => {
+    startSound();
+    const p = scenePoint(e);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    const K = kitchen.current;
+    if (!K) return;
+    let best = -1;
+    let bd = 52;
+    K.vegs.forEach((v, i) => {
+      if (v.stage >= 2) return;
+      const q = kitchenVegPos(i);
+      const dd = Math.hypot(p.x - q.x, p.y - q.y);
+      if (dd < bd) {
+        bd = dd;
+        best = i;
+      }
+    });
+    if (best >= 0) {
+      kcarry.current = { i: best, x: p.x, y: p.y, startX: p.x, startY: p.y, moved: false };
+      note(520, 0, 0.1, 0.15, 760);
+    }
+  };
+
+  const kitchenMove = (e: PointerEvent<SVGSVGElement>) => {
+    const c = kcarry.current;
+    if (!c) return;
+    const p = scenePoint(e);
+    c.x = p.x;
+    c.y = p.y;
+    if (Math.hypot(p.x - c.startX, p.y - c.startY) > 10) c.moved = true;
+  };
+
+  const kitchenUp = (e: PointerEvent<SVGSVGElement>) => {
+    const c = kcarry.current;
+    kcarry.current = null;
+    const K = kitchen.current;
+    if (!K) return;
+    const L = kitchenLayout(wide);
+    if (!c) {
+      // Tap the cooked pot or the plate: dish it out.
+      const p = scenePoint(e);
+      if (K.cooked && !K.plated && (Math.hypot(p.x - L.pot.x, p.y - L.pot.y) < 80 || Math.hypot(p.x - L.plate.x, p.y - L.plate.y) < 70)) kitchenPlate();
+      return;
+    }
+    const v = K.vegs[c.i];
+    if (!c.moved) {
+      if (v.stage === 0) kitchenWash(c.i);
+      else if (v.stage === 1) kitchenPot(c.i);
+      return;
+    }
+    const inSink = c.x > L.sink.x - 20 && c.x < L.sink.x + L.sink.w + 20 && c.y > L.sink.y - 30 && c.y < L.sink.y + L.sink.h + 30;
+    const nearPot = Math.hypot(c.x - L.pot.x, c.y - L.pot.y) < 100 || (c.x > L.stove.x && c.x < L.stove.x + L.stove.w && c.y > L.stove.y - 20 && c.y < L.stove.y + L.stove.h);
+    if (v.stage === 0 && inSink) kitchenWash(c.i);
+    else if (v.stage === 1 && nearPot) kitchenPot(c.i);
+    else if (v.stage === 0 && nearPot) kitchenWash(c.i);
+  };
+
+  // ----- v1.3.0 garden helpers -----
+  const helpers = useRef<Helpers>(makeHelpers(wide));
+  const helpersWide = useRef<boolean>(wide);
+
+  const helperWork = (plot: number): HelperAct | null => {
+    const st = garden.current.plots[plot].stage;
+    if (st === "grass") return "dig";
+    if (st === "dug") return "plant";
+    if (st === "seed") return "water";
+    return null;
+  };
+
+  const startHelpers = () => {
+    const Hs = helpers.current;
+    Hs.auto = !Hs.auto;
+    if (Hs.auto) {
+      say("Let's plant the garden together!", 1.5);
+      [659, 880, 1047].forEach((f, i) => note(f, i * 0.1, 0.2, 0.16));
+    } else {
+      const home = helperHome(wide);
+      Hs.list.forEach((h, i) => {
+        h.plot = -1;
+        h.act = "walk";
+        h.tx = home[i].x;
+        h.ty = home[i].y;
+      });
+      note(520, 0, 0.12, 0.14, 420);
+    }
+  };
+
+  const updateHelpers = (dt: number) => {
+    const Hs = helpers.current;
+    const t = time.current;
+    if (helpersWide.current !== wide) {
+      helpersWide.current = wide;
+      const home = helperHome(wide);
+      Hs.list.forEach((h, i) => {
+        h.x = home[i].x;
+        h.y = home[i].y;
+        h.tx = h.x;
+        h.ty = h.y;
+        h.plot = -1;
+        h.act = "idle";
+      });
+    }
+    const pos = plotPos(wide);
+    const home = helperHome(wide);
+    const claimed = new Set(Hs.list.filter((h) => h.plot >= 0).map((h) => h.plot));
+    for (const h of Hs.list) {
+      // Drop a job if the plot no longer needs it (Sunni did it herself).
+      if (h.plot >= 0 && h.act !== "cheer") {
+        const want = helperWork(h.plot);
+        if (!want || (h.act !== "walk" && want !== h.act)) {
+          h.plot = -1;
+          h.act = "idle";
+        }
+      }
+      if (Hs.auto && h.plot < 0 && h.act !== "cheer") {
+        let pick = -1;
+        for (let i = 0; i < 3; i++) if (!claimed.has(i) && helperWork(i)) { pick = i; break; }
+        if (pick >= 0) {
+          claimed.add(pick);
+          h.plot = pick;
+          h.act = "walk";
+          h.tx = pos[pick].x + (h.i % 2 === 0 ? -30 : 30);
+          h.ty = pos[pick].y + (wide ? 70 : 66);
+          if (garden.current.plots[pick].stage === "dug") {
+            h.crop = HELPER_CROPS[Hs.nextCrop % HELPER_CROPS.length];
+            Hs.nextCrop++;
+          }
+        } else if (Math.hypot(h.x - home[h.i].x, h.y - home[h.i].y) > 3) {
+          h.act = "walk";
+          h.tx = home[h.i].x;
+          h.ty = home[h.i].y;
+        } else if (h.act !== "idle") {
+          h.act = "idle";
+          h.face = 1;
+        }
+      }
+      if (h.act === "walk") {
+        const dx = h.tx - h.x;
+        const dy = h.ty - h.y;
+        const d = Math.hypot(dx, dy);
+        const sp = 105 * dt;
+        if (d <= sp || d < 1) {
+          h.x = h.tx;
+          h.y = h.ty;
+          if (h.plot >= 0) {
+            const want = helperWork(h.plot);
+            if (want) {
+              h.act = want;
+              h.actAt = t;
+              h.doneApplied = false;
+              h.face = pos[h.plot].x >= h.x ? 1 : -1;
+            } else {
+              h.plot = -1;
+              h.act = "idle";
+            }
+          } else h.act = "idle";
+        } else {
+          h.x += (dx / d) * sp;
+          h.y += (dy / d) * sp;
+          if (Math.abs(dx) > 2) h.face = dx > 0 ? 1 : -1;
+          h.walkPhase += dt * 11;
+        }
+      } else if (h.act === "dig" || h.act === "plant" || h.act === "water") {
+        const e = t - h.actAt;
+        if (!h.doneApplied && e > 0.7 && h.plot >= 0) {
+          h.doneApplied = true;
+          const tool = h.act === "dig" ? "shovel" : h.act === "plant" ? "seed_" + h.crop : "can";
+          const before = garden.current.plots[h.plot].stage;
+          applyTool(tool, h.plot);
+          if (garden.current.plots[h.plot].stage === before) h.plot = -1;
+        }
+        if (e > 1.5) {
+          h.act = "cheer";
+          h.actAt = t;
+        }
+      } else if (h.act === "cheer") {
+        if (t - h.actAt > 0.7) {
+          h.plot = -1;
+          h.act = "idle";
+        }
+      }
+    }
+    if (Hs.auto) {
+      const anyWork = [0, 1, 2].some((i) => helperWork(i));
+      const busy = Hs.list.some((h) => h.plot >= 0 || h.act === "walk" || h.act === "cheer");
+      if (!anyWork && !busy && Hs.cheerUntil < 0) {
+        Hs.cheerUntil = t;
+        Hs.list.forEach((h) => {
+          h.act = "cheer";
+          h.actAt = t;
+        });
+        cheer(0.1);
+        say("We planted the garden together!", 1.5);
+      }
+      if (anyWork) Hs.cheerUntil = -9;
+      if (Hs.cheerUntil > 0 && t - Hs.cheerUntil > 1.6) {
+        Hs.list.forEach((h) => {
+          if (h.act === "cheer") h.act = "idle";
+        });
+      }
+    }
+  };
+
   const go = (s: Screen) => {
     drag.current = null;
     carry.current = null;
+    kcarry.current = null;
+    // v1.3.0: any nudge from the previous room goes away at once.
+    clearNudge();
     startSound();
     note(s === "home" ? 700 : 560, 0, 0.14, 0.16, s === "home" ? 480 : 820);
     if (s === "bath" && (!bath.current || bath.current.doneAt >= 0)) {
@@ -3363,10 +3926,15 @@ export default function App() {
     if (s === "puzzle") puzzle.current = makePuzzle(wide, puzzleNext.current);
     gcarry.current = null;
     qcarry.current = null;
-    // v1.2.0: leaving the garden after gardening gets a real-life nudge.
-    if (screenRef.current === "garden" && s !== "garden" && gardenWorked.current) {
-      gardenWorked.current = false;
-      nudge("garden", 2.2);
+    const leftGarden = screenRef.current === "garden" && s !== "garden" && gardenWorked.current;
+    if (s === "kitchen") {
+      const b = garden.current.basket;
+      const vegs: KVeg[] = [];
+      for (const c of ["corn", "tomato"] as KCrop[]) for (let k = 0; k < Math.min(2, b[c]); k++) vegs.push({ crop: c, stage: 0 });
+      const starter = vegs.length === 0;
+      if (starter) vegs.push({ crop: "corn", stage: 0 }, { crop: "tomato", stage: 0 });
+      kitchen.current = { vegs: vegs.slice(0, 4), starter, cookAt: -9, cooked: false, plated: false, platedAt: -9, fx: [], nudged: false };
+      say(starter ? "Let's cook in the kitchen! Or pick vegetables in the garden!" : "Let's cook the garden vegetables!", 1.4);
     }
     if (s === "garden") say("Let's go to the garden!", 1.4);
     if (s === "pets") say("Let's feed the cat and dog!", 1.4);
@@ -3380,6 +3948,11 @@ export default function App() {
       guests.current[0].happyUntil = time.current + 2;
     }
     setScreen(s);
+    // v1.2.0: leaving the garden after gardening gets a real-life nudge (in the new room).
+    if (leftGarden) {
+      gardenWorked.current = false;
+      nudge("garden", 2.2);
+    }
   };
 
   const sparkleSound = () => {
@@ -3708,26 +4281,28 @@ export default function App() {
   if (screen === "home") {
     const spots: { s: Screen; x: number; y: number }[] = wide
       ? [
-          { s: "tea", x: 110, y: 122 },
-          { s: "dress", x: 303, y: 122 },
-          { s: "garden", x: 497, y: 122 },
-          { s: "pets", x: 690, y: 122 },
-          { s: "bath", x: 110, y: 284 },
-          { s: "toys", x: 303, y: 284 },
-          { s: "puzzle", x: 497, y: 284 },
-          { s: "dishes", x: 690, y: 284 },
+          { s: "tea", x: 92, y: 122 },
+          { s: "dress", x: 246, y: 122 },
+          { s: "garden", x: 400, y: 122 },
+          { s: "kitchen", x: 554, y: 122 },
+          { s: "pets", x: 708, y: 122 },
+          { s: "bath", x: 170, y: 284 },
+          { s: "toys", x: 323, y: 284 },
+          { s: "puzzle", x: 477, y: 284 },
+          { s: "dishes", x: 630, y: 284 },
         ]
       : [
-          { s: "tea", x: 110, y: 118 },
-          { s: "dress", x: 290, y: 118 },
-          { s: "garden", x: 110, y: 256 },
-          { s: "bath", x: 290, y: 256 },
-          { s: "toys", x: 110, y: 394 },
-          { s: "puzzle", x: 290, y: 394 },
-          { s: "pets", x: 110, y: 532 },
-          { s: "dishes", x: 290, y: 532 },
+          { s: "tea", x: 76, y: 130 },
+          { s: "dress", x: 200, y: 130 },
+          { s: "garden", x: 324, y: 130 },
+          { s: "kitchen", x: 76, y: 325 },
+          { s: "pets", x: 200, y: 325 },
+          { s: "bath", x: 324, y: 325 },
+          { s: "toys", x: 76, y: 520 },
+          { s: "puzzle", x: 200, y: 520 },
+          { s: "dishes", x: 324, y: 520 },
         ];
-    const R = wide ? 60 : 58;
+    const R = wide ? 58 : 52;
     const icon = (s: Screen): ReactNode => {
       if (s === "tea")
         return (
@@ -3769,6 +4344,7 @@ export default function App() {
           </g>
         );
       if (s === "pets") return <PetsIcon />;
+      if (s === "kitchen") return <StoveIcon />;
       if (s === "dishes") return <DishesIcon />;
       return (
         <g stroke={INK} strokeWidth={2.5} strokeLinejoin="round">
@@ -3779,7 +4355,7 @@ export default function App() {
         </g>
       );
     };
-    const fills: Record<string, string> = { tea: "#FFE0EC", dress: "#EDE6FF", bath: "#DDF3FF", toys: "#FFF0CC", puzzle: "#DFF5E4", garden: "#DDF5D0", pets: "#FFE8CC", dishes: "#DDF0FF" };
+    const fills: Record<string, string> = { tea: "#FFE0EC", dress: "#EDE6FF", bath: "#DDF3FF", toys: "#FFF0CC", puzzle: "#DFF5E4", garden: "#DDF5D0", pets: "#FFE8CC", dishes: "#DDF0FF", kitchen: "#FFE3D0" };
     return (
       <div style={wrapStyle}>
         <svg viewBox={"0 0 " + W + " " + H} role="application" aria-label="Sunni's Tea Party. Pick a game: tea party, dress up, garden, pets, bathroom, toy hospital, puzzles, or dishes." style={svgStyle}>
@@ -4849,6 +5425,228 @@ export default function App() {
     );
   }
 
+  if (screen === "kitchen") {
+    const K = kitchen.current || (kitchen.current = { vegs: [{ crop: "corn", stage: 0 }, { crop: "tomato", stage: 0 }], starter: true, cookAt: -9, cooked: false, plated: false, platedAt: -9, fx: [], nudged: false });
+    const L = kitchenLayout(wide);
+    const kc = kcarry.current;
+    const cooking = K.cookAt >= 0 && !K.cooked;
+    const inBasket = K.vegs.some((v) => v.stage === 0);
+    const washedWaiting = K.vegs.some((v) => v.stage === 1);
+    const step = K.plated ? 3 : K.vegs.every((v) => v.stage >= 1) ? (K.vegs.every((v) => v.stage === 2) ? 2 : 1) : 0;
+    const gardenBtn = (x: number, y: number) => (
+      <g
+        data-go="garden"
+        role="button"
+        aria-label="Go to the garden to pick vegetables"
+        transform={"translate(" + x + " " + y + ") scale(" + (1 + 0.06 * Math.sin(t * 4)) + ")"}
+        onPointerDown={(e: PointerEvent<SVGGElement>) => {
+          e.stopPropagation();
+          go("garden");
+        }}
+        style={{ cursor: "pointer" }}
+      >
+        <circle r={42} fill="transparent" />
+        <circle r={32} cy={4} fill="#F0C9A8" />
+        <circle r={32} fill="#FFFFFF" stroke="#5FB35A" strokeWidth={5} />
+        <circle r={38} fill="none" stroke="#FFF3B8" strokeWidth={5} opacity={0.5 + 0.4 * Math.sin(t * 6)} />
+        <g transform="scale(0.8)">
+          <GardenGateIcon />
+        </g>
+      </g>
+    );
+    return (
+      <div style={wrapStyle}>
+        <svg
+          viewBox={"0 0 " + W + " " + H}
+          role="application"
+          aria-label="Kitchen. Wash the vegetables in the sink, cook them in the pot, and put them on a plate."
+          data-screen="kitchen"
+          data-step={step}
+          data-starter={K.starter ? "yes" : "no"}
+          data-plated={K.plated ? "yes" : "no"}
+          onPointerDown={kitchenDown}
+          onPointerMove={kitchenMove}
+          onPointerUp={kitchenUp}
+          onPointerCancel={() => {
+            kcarry.current = null;
+          }}
+          style={svgStyle}
+        >
+          <rect width={W} height={H} fill="#FFF1DE" />
+          {/* wall tiles */}
+          {Array.from({ length: Math.ceil(W / 40) * 8 }, (_, i) => (
+            <rect key={i} x={(i % Math.ceil(W / 40)) * 40 + 1} y={Math.floor(i / Math.ceil(W / 40)) * 40 + 1} width={38} height={38} rx={4} fill="#FFF7EC" stroke="#F3DDC2" strokeWidth={1.5} />
+          ))}
+          {/* step pictures */}
+          <g transform={"translate(" + W / 2 + " 40)"}>
+            <rect x={-118} y={-24} width={236} height={48} rx={24} fill="#FFFFFF" stroke="#F2B48C" strokeWidth={3} />
+            {[0, 1, 2].map((k) => (
+              <g key={k} data-kstep={k} transform={"translate(" + (-76 + k * 76) + " 0)"}>
+                <circle r={20} fill={step > k ? "#DDF5D0" : "#FFF6E6"} stroke={step === k ? "#FF5C8D" : "#E0AC72"} strokeWidth={step === k ? 4 : 2.5} />
+                {k === 0 && (
+                  <g transform="scale(0.42)">
+                    <CropArt crop="tomato" />
+                  </g>
+                )}
+                {k === 1 && (
+                  <g transform="translate(0 4) scale(0.3)">
+                    <PotArt food={1} cooked={false} t={0} cooking={false} />
+                  </g>
+                )}
+                {k === 2 && (
+                  <g transform="scale(0.34)">
+                    <StewPlateArt />
+                  </g>
+                )}
+                {step > k && (
+                  <g transform="translate(13 -13)">
+                    <circle r={8} fill="#5FB35A" stroke="#FFFFFF" strokeWidth={2} />
+                    <path d="M -4 0 L -1 3 L 4 -3" fill="none" stroke="#FFFFFF" strokeWidth={2.5} strokeLinecap="round" />
+                  </g>
+                )}
+              </g>
+            ))}
+          </g>
+
+          {/* sink */}
+          <g data-ksink="1" stroke={INK} strokeWidth={3} strokeLinejoin="round">
+            {inBasket && <rect x={L.sink.x - 8} y={L.sink.y - 8} width={L.sink.w + 16} height={L.sink.h + 16} rx={28} fill="#FFF3B8" opacity={0.45 + 0.3 * Math.sin(t * 6)} stroke="none" />}
+            <path d={"M " + (L.sink.x + L.sink.w / 2) + " " + (L.sink.y + 6) + " L " + (L.sink.x + L.sink.w / 2) + " " + (L.sink.y - 22) + " Q " + (L.sink.x + L.sink.w / 2) + " " + (L.sink.y - 36) + " " + (L.sink.x + L.sink.w / 2 - 18) + " " + (L.sink.y - 32)} fill="none" stroke="#9FB3CC" strokeWidth={8} />
+            <rect x={L.sink.x} y={L.sink.y} width={L.sink.w} height={L.sink.h} rx={22} fill="#FFFFFF" />
+            <rect x={L.sink.x + 16} y={L.sink.y + 16} width={L.sink.w - 32} height={L.sink.h - 32} rx={16} fill="#CFEAFA" />
+          </g>
+
+          {/* stove */}
+          <g data-kstove="1" stroke={INK} strokeWidth={3} strokeLinejoin="round">
+            {washedWaiting && <rect x={L.stove.x - 8} y={L.stove.y - 50} width={L.stove.w + 16} height={L.stove.h + 58} rx={26} fill="#FFF3B8" opacity={0.4 + 0.3 * Math.sin(t * 6)} stroke="none" />}
+            {cooking && <ellipse cx={L.pot.x} cy={L.stove.y + 20} rx={L.stove.w / 2 + 10} ry={L.stove.h / 2 + 20} fill="#FFD98A" opacity={0.35 + 0.15 * Math.sin(t * 5)} stroke="none" />}
+            <rect x={L.stove.x} y={L.stove.y} width={L.stove.w} height={L.stove.h} rx={14} fill="#FFFFFF" />
+            <rect x={L.stove.x} y={L.stove.y} width={L.stove.w} height={18} rx={8} fill="#F2B48C" />
+            <circle cx={L.stove.x + L.stove.w * 0.3} cy={L.stove.y + L.stove.h * 0.62} r={12} fill="#5A4A6A" />
+            <circle cx={L.stove.x + L.stove.w * 0.7} cy={L.stove.y + L.stove.h * 0.62} r={12} fill="#5A4A6A" />
+            <ellipse cx={L.pot.x} cy={L.stove.y + 4} rx={70} ry={10} fill="#6B5A7A" />
+          </g>
+          <g data-kpot="1" data-cooking={cooking ? "yes" : "no"} data-cooked={K.cooked ? "yes" : "no"} transform={"translate(" + L.pot.x + " " + L.pot.y + ")"} style={{ cursor: K.cooked && !K.plated ? "pointer" : "default" }}>
+            {K.cooked && !K.plated && <circle r={72} fill="#FFF3B8" opacity={0.5 + 0.3 * Math.sin(t * 6)} />}
+            <PotArt food={K.plated ? 0 : K.vegs.filter((v) => v.stage === 2).length} cooked={K.cooked && !K.plated} t={t} cooking={cooking} />
+          </g>
+
+          {/* counter */}
+          {!wide && <rect x={0} y={404} width={W} height={14} fill="#E0AC72" />}
+          {wide && <rect x={30} y={262} width={210} height={120} rx={18} fill="#F3DDB5" stroke="#C9925A" strokeWidth={3} />}
+          {wide && <rect x={540} y={262} width={230} height={120} rx={18} fill="#F3DDB5" stroke="#C9925A" strokeWidth={3} />}
+
+          {/* basket */}
+          {K.vegs.some((v) => v.stage === 0) && (
+            <g data-kbasket="1" transform={"translate(" + L.basket.x + " " + (L.basket.y + 14) + ") scale(" + (wide ? 1.5 : 1.9) + ")"} pointerEvents="none">
+              <BasketArt basket={{ tea: 0, corn: 0, tomato: 0 }} />
+            </g>
+          )}
+
+          {/* vegetables */}
+          {K.vegs.map((v, i) => {
+            if (v.stage >= 2) return null;
+            const q = kitchenVegPos(i);
+            const held = kc !== null && kc.i === i;
+            const x = held ? kc.x : q.x;
+            const y = held ? kc.y - (kc.moved ? 20 : 0) : q.y;
+            const fresh = !K.starter;
+            return (
+              <g key={i} data-kveg={i} data-crop={v.crop} data-stage={v.stage} data-fresh={fresh ? "yes" : "no"} transform={"translate(" + x + " " + y + ")"} style={{ cursor: "grab" }}>
+                <circle r={40} fill="transparent" />
+                {fresh && v.stage === 0 && <circle r={32} fill="#FFF3B8" opacity={0.5 + 0.3 * Math.sin(t * 6 + i)} />}
+                <g transform={"scale(" + (held ? 1.25 : 1.05) + ")"}>
+                  <CropArt crop={v.crop} />
+                </g>
+                {v.stage === 1 && (
+                  <g transform="translate(18 -18)">
+                    <path d={STAR} transform="scale(0.55)" fill="#FFFFFF" stroke="#8FC8EE" strokeWidth={2} />
+                  </g>
+                )}
+              </g>
+            );
+          })}
+
+          {/* splashes and sparkles */}
+          {K.fx
+            .filter((f) => t - f.born < 1.2)
+            .map((f, i) => {
+              const age = t - f.born;
+              if (f.kind === "splash") return <circle key={i} cx={f.x} cy={f.y - Math.sin(age * Math.PI) * 30} r={5 * (1 - age / 1.4)} fill="#9FD3F5" opacity={1 - age / 1.2} pointerEvents="none" />;
+              return <path key={i} d={STAR} transform={"translate(" + f.x + " " + f.y + ") scale(" + (0.6 * (1 - age / 1.2) + 0.2) + ")"} fill="#FFFFFF" stroke="#FFD34D" strokeWidth={2} opacity={1 - age / 1.2} pointerEvents="none" />;
+            })}
+
+          {/* plate */}
+          <g data-kplate="1" transform={"translate(" + L.plate.x + " " + L.plate.y + ")"} style={{ cursor: K.cooked && !K.plated ? "pointer" : "default" }}>
+            <circle r={64} fill="transparent" />
+            {K.cooked && !K.plated && <ellipse rx={66} ry={34} fill="#FFF3B8" opacity={0.5 + 0.3 * Math.sin(t * 6)} />}
+            {K.plated ? <StewPlateArt s={1.25} /> : (
+              <g stroke={INK} strokeWidth={2.5}>
+                <ellipse rx={60} ry={22} fill="#FFFFFF" />
+                <ellipse rx={42} ry={14} fill="#F4F8FC" stroke="#D6E2EE" strokeWidth={2} />
+              </g>
+            )}
+          </g>
+
+          {K.plated && (
+            <g pointerEvents="none">
+              <Sparkles x={L.plate.x} y={L.plate.y - 10} t={t} n={8} spread={70} />
+              {t - K.platedAt < 5 && <Confetti W={W} H={H} t={t} />}
+            </g>
+          )}
+
+          {/* starter: go to the garden to pick vegetables */}
+          {K.starter && !K.plated && gardenBtn(wide ? 300 : 64, wide ? 322 : 572)}
+
+          {/* carry the cooked dish to the tea party */}
+          {K.plated && (
+            <g
+              data-go="tea"
+              data-carry-dish="1"
+              role="button"
+              aria-label="Take the veggie dish to the tea party"
+              transform={"translate(" + (wide ? 300 : 336) + " " + (wide ? 322 : 572) + ") scale(" + (1 + 0.06 * Math.sin(t * 4)) + ")"}
+              onPointerDown={(e: PointerEvent<SVGGElement>) => {
+                e.stopPropagation();
+                go("tea");
+              }}
+              style={{ cursor: "pointer" }}
+            >
+              <circle r={44} fill="transparent" />
+              <circle r={34} cy={4} fill="#F0C9A8" />
+              <circle r={34} fill="#FFFFFF" stroke="#FF5C8D" strokeWidth={5} />
+              <g transform="translate(-8 4) scale(0.5)">
+                <Teapot color="#FF7FAE" dark="#D94C82" />
+              </g>
+              <g transform="translate(12 8) scale(0.36)">
+                <StewPlateArt />
+              </g>
+            </g>
+          )}
+
+          {homeBtn(38, 38, 27)}
+          {muteBtn(W - 30, 36)}
+        {nudgeRef.current && t - nudgeRef.current.at < 6 && t >= nudgeRef.current.at && (
+          <g data-nudge={nudgeRef.current.kind} transform={"translate(" + W / 2 + " " + (screen === "tea" ? (wide ? 150 : 300) : H / 2) + ") scale(" + (wide ? 0.9 : 1) + ")"} pointerEvents="none">
+            <rect x={-180} y={-62} width={360} height={124} rx={34} fill="#FFFFFF" fillOpacity={0.95} stroke="#FF5C8D" strokeWidth={5} />
+            <g transform="translate(-124 8)"><GrownUpArt /></g>
+            <g transform="translate(-72 8)"><KidArt /></g>
+            <g transform="translate(-8 0)">
+              <path d={HEART} transform="scale(1.3)" fill="#FF8FB8" stroke="#E85C8A" strokeWidth={2} />
+            </g>
+            <circle cx={92} cy={0} r={44} fill="#FFF3E6" stroke="#F2B48C" strokeWidth={3} />
+            <NudgeIcon kind={nudgeRef.current.kind} />
+            <g transform="translate(92 -44) scale(0.9)">
+              <circle r={15} fill="#5FB35A" stroke="#FFFFFF" strokeWidth={3} />
+              <path d="M -7 1 L -2 6 L 8 -5" fill="none" stroke="#FFFFFF" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
+            </g>
+          </g>
+        )}
+        </svg>
+      </div>
+    );
+  }
+
   if (screen === "garden") {
     const gd = garden.current;
     const pos = plotPos(wide);
@@ -4983,6 +5781,28 @@ export default function App() {
             );
           })}
 
+          {/* v1.3.0: friends plant the garden by themselves */}
+          {(() => {
+            const Hs = helpers.current;
+            const guestsL = guests.current;
+            const order = [...Hs.list].sort((a, b) => a.y - b.y);
+            return (
+              <g data-helpers={Hs.auto ? "on" : "off"}>
+                {order.map((h) => {
+                  const g = guestsL[h.i];
+                  const tool = h.act === "dig" ? "shovel" : h.act === "plant" ? "seed_" + h.crop : h.act === "water" ? "can" : null;
+                  return (
+                    <g key={h.i} data-helper={g.name} data-act={h.act} transform={"translate(" + h.x + " " + h.y + ") scale(" + (wide ? 0.72 : 0.66) + ")"} style={{ cursor: "pointer" }}>
+                      <ellipse cy={2} rx={26} ry={6} fill="#5FA85A" opacity={0.35} />
+                      <rect x={-40} y={-125} width={80} height={130} fill="transparent" />
+                      <GardenFriend guest={g} look={look} t={t} act={h.act} actT={t - h.actAt} walk={h.walkPhase} face={h.face} tool={tool} />
+                    </g>
+                  );
+                })}
+              </g>
+            );
+          })()}
+
           {/* tool shelf */}
           <rect x={wide ? 16 : 10} y={wide ? 270 : 400} width={wide ? 604 : 380} height={wide ? 116 : 236} rx={26} fill="#FFF1D6" stroke="#E0AC72" strokeWidth={3} />
 
@@ -5036,7 +5856,44 @@ export default function App() {
             </g>
           )}
 
+          {garden.current.basket.corn + garden.current.basket.tomato > 0 && (
+            <g
+              data-go="kitchen"
+              role="button"
+              aria-label="Take the vegetables to the kitchen"
+              transform={"translate(" + (wide ? 160 : 118) + " 38) scale(" + (1 + 0.06 * Math.sin(t * 4)) + ")"}
+              onPointerDown={(e: PointerEvent<SVGGElement>) => {
+                e.stopPropagation();
+                go("kitchen");
+              }}
+              style={{ cursor: "pointer" }}
+            >
+              <circle r={42} fill="transparent" />
+              <circle r={31} fill="#FFF3B8" stroke="#E8763A" strokeWidth={5} />
+              <g transform="scale(0.72)">
+                <BasketToKitchenIcon />
+              </g>
+            </g>
+          )}
           {homeBtn(38, 38, 27)}
+          <g
+            data-ghelp="1"
+            role="button"
+            aria-label="Friends plant the garden"
+            transform={"translate(" + (wide ? 744 : 44) + " " + (wide ? 112 : 112) + ") scale(" + (1 + (helpers.current.auto ? 0 : 0.05 * Math.sin(t * 4))) + ")"}
+            onPointerDown={(e: PointerEvent<SVGGElement>) => {
+              e.stopPropagation();
+              startSound();
+              startHelpers();
+            }}
+            style={{ cursor: "pointer" }}
+          >
+            <circle r={34} fill="transparent" />
+            <circle r={28} fill="#FFFFFF" stroke={helpers.current.auto ? "#FF5C8D" : "#5FB35A"} strokeWidth={helpers.current.auto ? 5 : 4} />
+            <g transform="scale(0.8)">
+              <HelperButtonIcon />
+            </g>
+          </g>
           {muteBtn(W - 30, 36)}
           <g
             data-go="quest"
@@ -5211,7 +6068,7 @@ export default function App() {
               <ellipse cx={145} cy={174} rx={34} ry={8} fill="#E9F6FD" stroke={INK} strokeWidth={2} />
               {g.treat && (
                 <g transform={`translate(145 ${g.treat === "corn" || g.treat === "tomato" ? 160 : 155}) scale(${Math.max(0.15, g.treatLeft) * (g.treat === "corn" || g.treat === "tomato" ? 1.15 : 0.85)})`}>
-                  {g.treat === "corn" || g.treat === "tomato" ? <CropArt crop={g.treat} /> : <Treat id={g.treat} />}
+                  {g.treat === "corn" || g.treat === "tomato" ? <CropArt crop={g.treat} /> : g.treat === "veggiedish" ? <g transform="translate(0 4) scale(0.62)"><StewPlateArt /></g> : <Treat id={g.treat} />}
                 </g>
               )}
 
@@ -5259,7 +6116,7 @@ export default function App() {
           );
         })}
 
-        {teaShelf(wide, garden.current.basket, quest.current.step >= 5).map(({ item, x: hx, y: hy, s: hs }, i) => {
+        {teaShelf(wide, garden.current.basket, quest.current.step >= 5, dishBrought.current).map(({ item, x: hx, y: hy, s: hs }, i) => {
           const h = { x: hx, y: hy };
           const away = d !== null && d.item.id === item.id;
           return (
