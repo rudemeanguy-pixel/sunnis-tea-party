@@ -11,7 +11,14 @@ import {
 type Kind = "tea" | "treat";
 type Animal = "doll" | "bunny" | "kitty" | "unicorn";
 type Part = "skin" | "hair" | "shirt" | "pants" | "dress" | "purse" | "head" | "glasses" | "shoes";
-type Look = Record<Part, number> & { role: number };
+type Look = Record<Part, number> & {
+  role: number;
+  crownColor: number;
+  crownPattern: number;
+  jewelStyle: number;
+  jewelColor: number;
+  daisyCrown: number;
+};
 type Screen = "home" | "tea" | "dress" | "bath" | "toys" | "puzzle" | "garden" | "pets" | "dishes" | "quest" | "kitchen" | "pond" | "bedroom" | "brush" | "comb" | "sweep" | "makeup" | "craft";
 
 interface Item {
@@ -207,7 +214,26 @@ const CLOTH_PARTS: Part[] = ["shirt", "pants", "dress", "purse"];
 const LOOK_PARTS: Part[] = ["hair", "head", "glasses", "shoes", "skin"];
 const PARTS: Part[] = [...CLOTH_PARTS, ...LOOK_PARTS];
 const PART_COUNT: Record<Part, number> = { skin: 5, hair: 5, shirt: 5, pants: 5, dress: 5, purse: 6, head: 4, glasses: 3, shoes: 4 };
-const START_LOOK: Look = { role: 0, skin: 1, hair: 0, shirt: -1, pants: -1, dress: 0, purse: -1, head: 0, glasses: -1, shoes: 0 };
+const START_LOOK: Look = { role: 0, skin: 1, hair: 0, shirt: -1, pants: -1, dress: 0, purse: -1, head: 0, glasses: -1, shoes: 0, crownColor: 0, crownPattern: 0, jewelStyle: 0, jewelColor: 0, daisyCrown: 0 };
+const CROWN_COLORS = ["#FFC94D", "#FF8FB8", "#7CCBF2", "#C7B0F5"];
+const JEWEL_COLORS = ["#F4505E", "#5B7FE0", "#FF7FAE", "#4FAF62"];
+const DAISY_NEED = 5;
+const DAISY_SPOTS_WIDE = [
+  { x: 120, y: 130 },
+  { x: 260, y: 100 },
+  { x: 540, y: 100 },
+  { x: 680, y: 130 },
+  { x: 180, y: 220 },
+  { x: 620, y: 220 },
+];
+const DAISY_SPOTS_TALL = [
+  { x: 70, y: 160 },
+  { x: 200, y: 120 },
+  { x: 330, y: 160 },
+  { x: 78, y: 280 },
+  { x: 322, y: 280 },
+  { x: 200, y: 300 },
+];
 const SHIRT_COLORS = ["#FF8FB8", "#FFFFFF", "#FFE08A", "#C7B0F5", "#A9E3B0"];
 const PANTS_COLORS = ["#5B7FE0", "#FF9EBB", "#FFC94D", "#C7B0F5", "#7FD8A4"];
 const DRESS_COLORS = ["#FF8FB8", "#C7B0F5", "#9CC9F5", "#F6C48A", "#FFE08A"];
@@ -259,7 +285,34 @@ function HairBack({ style }: { style: number }) {
   );
 }
 
-function Headwear({ kind }: { kind: number }) {
+function DaisyBloom({ s }: { s?: number }) {
+  return (
+    <g transform={s ? "scale(" + s + ")" : undefined} stroke={INK} strokeWidth={1.6} strokeLinejoin="round">
+      <g fill="#FFFFFF">
+        {[0, 72, 144, 216, 288].map((a) => (
+          <ellipse key={a} cy={-7} rx={4.2} ry={7} transform={"rotate(" + a + ")"} />
+        ))}
+      </g>
+      <circle r={3.4} fill="#FFC94D" />
+    </g>
+  );
+}
+
+function Jewel({ style, color, r }: { style: number; color: string; r: number }) {
+  if (style === 1) return <path d={HEART} transform={"translate(0 1) scale(" + r / 10 + ")"} fill={color} stroke={INK} strokeWidth={1.5} />;
+  if (style === 2) return <path d={STAR} transform={"scale(" + r / 10 + ")"} fill={color} stroke={INK} strokeWidth={1.5} />;
+  if (style === 3) {
+    return <path d={"M 0 " + -r + " L " + r * 0.78 + " 0 L 0 " + r + " L " + -r * 0.78 + " 0 Z"} fill={color} stroke={INK} strokeWidth={1.5} strokeLinejoin="round" />;
+  }
+  return (
+    <g>
+      <circle r={r} fill={color} stroke={INK} strokeWidth={1.5} />
+      <circle cx={-r * 0.28} cy={-r * 0.3} r={r * 0.28} fill="#FFFFFF" stroke="none" opacity={0.85} />
+    </g>
+  );
+}
+
+function Headwear({ kind, look }: { kind: number; look?: Look }) {
   if (kind === 0) {
     return (
       <g stroke={INK} strokeWidth={2.5} strokeLinejoin="round">
@@ -269,12 +322,42 @@ function Headwear({ kind }: { kind: number }) {
     );
   }
   if (kind === 1) {
+    const fill = CROWN_COLORS[look?.crownColor ?? 0] || CROWN_COLORS[0];
+    const pattern = look?.crownPattern ?? 0;
+    const jStyle = look?.jewelStyle ?? 0;
+    const jColor = JEWEL_COLORS[look?.jewelColor ?? 0] || JEWEL_COLORS[0];
     return (
       <g stroke={INK} strokeWidth={2.5} strokeLinejoin="round">
-        <path d="M -24 12 L -28 -12 L -13 0 L 0 -18 L 13 0 L 28 -12 L 24 12 Z" fill="#FFC94D" />
-        <circle cx={0} cy={4} r={4} fill="#F4505E" />
-        <circle cx={-14} cy={5} r={3} fill="#7CCBF2" />
-        <circle cx={14} cy={5} r={3} fill="#7CCBF2" />
+        <path d="M -24 12 L -28 -12 L -13 0 L 0 -18 L 13 0 L 28 -12 L 24 12 Z" fill={fill} />
+        {pattern === 1 && (
+          <g stroke="none">
+            <path d={HEART} transform="translate(-12 6) scale(0.28)" fill="#FFFFFF" />
+            <path d={HEART} transform="translate(12 6) scale(0.28)" fill="#FFFFFF" />
+          </g>
+        )}
+        {pattern === 2 && (
+          <g stroke="none">
+            <path d={STAR} transform="translate(-12 5) scale(0.28)" fill="#FFFFFF" />
+            <path d={STAR} transform="translate(12 5) scale(0.28)" fill="#FFFFFF" />
+          </g>
+        )}
+        {pattern === 3 && (
+          <g fill="#FFFFFF" stroke="none">
+            <circle cx={-16} cy={7} r={1.8} />
+            <circle cx={-8} cy={8} r={1.8} />
+            <circle cx={8} cy={8} r={1.8} />
+            <circle cx={16} cy={7} r={1.8} />
+          </g>
+        )}
+        <g transform="translate(0 4)">
+          <Jewel style={jStyle} color={jColor} r={4.2} />
+        </g>
+        <g transform="translate(-14 5)">
+          <Jewel style={jStyle} color={jColor} r={3.1} />
+        </g>
+        <g transform="translate(14 5)">
+          <Jewel style={jStyle} color={jColor} r={3.1} />
+        </g>
       </g>
     );
   }
@@ -292,11 +375,23 @@ function Headwear({ kind }: { kind: number }) {
       </g>
     );
   }
+  if (kind === 3) {
+    return (
+      <g stroke={INK} strokeWidth={2.5} strokeLinejoin="round">
+        <path d="M -18 12 L 0 -26 L 18 12 Q 0 18 -18 12 Z" fill="#7CCBF2" />
+        <path d="M -10 -4 L 10 -4 M -14 5 L 14 5" stroke="#FFFFFF" strokeWidth={3} />
+        <circle cx={0} cy={-27} r={6} fill="#FF7FAE" />
+      </g>
+    );
+  }
   return (
-    <g stroke={INK} strokeWidth={2.5} strokeLinejoin="round">
-      <path d="M -18 12 L 0 -26 L 18 12 Q 0 18 -18 12 Z" fill="#7CCBF2" />
-      <path d="M -10 -4 L 10 -4 M -14 5 L 14 5" stroke="#FFFFFF" strokeWidth={3} />
-      <circle cx={0} cy={-27} r={6} fill="#FF7FAE" />
+    <g>
+      <ellipse rx={30} ry={11} fill="none" stroke="#4F8F3E" strokeWidth={4.5} />
+      {[-24, -12, 0, 12, 24].map((x, i) => (
+        <g key={x} transform={"translate(" + x + " " + (i === 2 ? -9 : i % 2 === 0 ? 1 : -3) + ")"}>
+          <DaisyBloom s={0.92} />
+        </g>
+      ))}
     </g>
   );
 }
@@ -834,7 +929,7 @@ function Face({ guest, happy, chewing, blink, time, look, paint }: { guest: Gues
       {look && look.glasses >= 0 && <Glasses kind={look.glasses} />}
       {look && look.head >= 0 && (
         <g transform={look.head === 0 ? "translate(20 -30) rotate(18) scale(0.85)" : look.head === 3 ? "translate(0 -46)" : "translate(0 -37)"}>
-          <Headwear kind={look.head} />
+          <Headwear kind={look.head} look={look} />
         </g>
       )}
     </g>
@@ -2880,6 +2975,9 @@ export default function App() {
   };
   const [part, setPart] = useState<Part>("dress");
   const [look, setLook] = useState<Look>(START_LOOK);
+  const [crownMenu, setCrownMenu] = useState<boolean>(false);
+  const [daisyWeave, setDaisyWeave] = useState<boolean>(false);
+  const [daisyPicked, setDaisyPicked] = useState<boolean[]>([false, false, false, false, false, false]);
   const twirlAt = useRef<number>(-9);
   const carry = useRef<Carry | null>(null);
   const bath = useRef<BathState | null>(null);
@@ -3371,8 +3469,16 @@ export default function App() {
       next[p] = k;
     }
     setLook(next);
+    if (p === "head" && next.head !== 1 && next.head !== 4) setCrownMenu(false);
     twirlAt.current = time.current;
     note(takeOff ? 600 : 620 + k * 70, 0, 0.16, 0.18, takeOff ? 420 : 940 + k * 70);
+  };
+
+  const decorateCrown = (patch: Partial<Look>) => {
+    startSound();
+    setLook({ ...look, ...patch, head: 1 });
+    twirlAt.current = time.current;
+    note(700, 0, 0.14, 0.16, 980);
   };
 
   const pickRole = (r: number) => {
@@ -4592,6 +4698,8 @@ export default function App() {
     carry.current = null;
     kcarry.current = null;
     pondCarry.current = null;
+    setCrownMenu(false);
+    setDaisyWeave(false);
     // v1.3.0: any nudge from the previous room goes away at once.
     clearNudge();
     startSound();
@@ -4679,7 +4787,7 @@ export default function App() {
     if (p === "purse") return <g transform="scale(0.85)"><PurseArt kind={k} /></g>;
     if (p === "shoes") return <g transform="translate(0 -8) scale(0.55)"><g transform="translate(0 -118)"><Shoes kind={k} /></g></g>;
     if (p === "glasses") return <g transform="translate(0 2) scale(0.85)"><Glasses kind={k} /></g>;
-    if (p === "head") return <g transform="translate(0 3) scale(0.8)"><Headwear kind={k} /></g>;
+    if (p === "head") return <g transform="translate(0 3) scale(0.8)"><Headwear kind={k} look={look} /></g>;
     return (
       <g transform="translate(0 1) scale(0.46)">
         <Face guest={doll} happy={false} chewing={false} blink={false} time={0} look={{ ...look, hair: k, head: -1, glasses: -1 }} />
@@ -5131,13 +5239,115 @@ export default function App() {
     );
   }
 
+  if (screen === "dress" && daisyWeave) {
+    const spots = wide ? DAISY_SPOTS_WIDE : DAISY_SPOTS_TALL;
+    const linked = daisyPicked.filter(Boolean).length;
+    const chainY = wide ? 250 : 430;
+    const joinReady = linked >= DAISY_NEED;
+    return (
+      <div style={wrapStyle}>
+        <svg
+          viewBox={"0 0 " + W + " " + H}
+          role="application"
+          aria-label="Make a daisy chain. Tap daisies to weave them, then join the chain into a flower crown."
+          data-screen="daisy"
+          data-daisy-linked={linked}
+          style={svgStyle}
+        >
+          <rect width={W} height={H} fill="#DDF6C8" />
+          <ellipse cx={W / 2} cy={H - 20} rx={W * 0.55} ry={36} fill="#B7E39A" />
+          {spots.map((spot, i) =>
+            daisyPicked[i] ? null : (
+              <g
+                key={i}
+                data-daisy-pick={i}
+                role="button"
+                aria-label="daisy"
+                transform={"translate(" + spot.x + " " + spot.y + ")"}
+                onPointerDown={() => {
+                  startSound();
+                  const next = daisyPicked.slice();
+                  next[i] = true;
+                  setDaisyPicked(next);
+                  note(640 + i * 30, 0, 0.12, 0.16, 920);
+                }}
+                style={{ cursor: "pointer" }}
+              >
+                <circle r={34} fill="transparent" />
+                <path d="M 0 28 L 0 8" stroke="#4F8F3E" strokeWidth={4} strokeLinecap="round" />
+                <g transform="translate(0 -6) scale(1.7)">
+                  <DaisyBloom />
+                </g>
+              </g>
+            )
+          )}
+          <g data-daisy-chain={linked} transform={"translate(" + W / 2 + " " + chainY + ")"}>
+            {Array.from({ length: linked }, (_, i) => {
+              const x = (i - (linked - 1) / 2) * (wide ? 46 : 40);
+              return (
+                <g key={i}>
+                  {i > 0 && <path d={"M " + (x - (wide ? 46 : 40) + 16) + " 10 Q " + (x - (wide ? 23 : 20)) + " 22 " + (x - 16) + " 10"} fill="none" stroke="#4F8F3E" strokeWidth={4} />}
+                  <g transform={"translate(" + x + " 0) scale(1.35)"}>
+                    <DaisyBloom />
+                  </g>
+                </g>
+              );
+            })}
+          </g>
+          {joinReady && (
+            <g
+              data-daisy-join="1"
+              role="button"
+              aria-label="Make a flower crown"
+              transform={"translate(" + W / 2 + " " + (wide ? 330 : 540) + ")"}
+              onPointerDown={() => {
+                startSound();
+                setLook({ ...look, daisyCrown: 1, head: 4 });
+                setDaisyWeave(false);
+                setCrownMenu(false);
+                twirlAt.current = time.current;
+                sparkleSound();
+              }}
+              style={{ cursor: "pointer" }}
+            >
+              <circle r={42} fill="#FFFFFF" stroke="#FF5C8D" strokeWidth={5} />
+              <g transform="translate(0 4) scale(1.15)">
+                <Headwear kind={4} />
+              </g>
+            </g>
+          )}
+          {linked > 0 && joinReady && <Sparkles x={W / 2} y={chainY} t={t} n={8} spread={70} />}
+          <g
+            data-go="dress"
+            role="button"
+            aria-label="Back to dress up"
+            transform={"translate(" + (W - 46) + " " + 46 + ")"}
+            onPointerDown={() => {
+              startSound();
+              setDaisyWeave(false);
+            }}
+            style={{ cursor: "pointer" }}
+          >
+            <circle r={28} fill="#FFFFFF" stroke="#FF5C8D" strokeWidth={4} />
+            <g transform="translate(0 -8) scale(0.22)">
+              <DollBody look={look} wave={0} />
+              <Face guest={doll} happy={true} chewing={false} blink={false} time={0} look={look} />
+            </g>
+          </g>
+          {homeBtn(38, 38, 27)}
+          {muteBtn(W - 30, wide ? 100 : 110)}
+        </svg>
+      </div>
+    );
+  }
+
   if (screen === "dress") {
     const since = t - twirlAt.current;
     const pop = since < 0.5 ? 1 + 0.06 * Math.sin((since / 0.5) * Math.PI) : 1;
     const glad = since < 1.4;
     const trayX = wide ? 400 : 0;
     const trayY = wide ? 0 : 420;
-    const count = PART_COUNT[part];
+    const count = part === "head" && look.daisyCrown ? 5 : PART_COUNT[part];
     const rolePos = (i: number) => (wide ? { x: trayX + 50 + i * 75, y: 48 } : { x: 44 + i * 78, y: trayY + 36 });
     const clothY = wide ? 118 : trayY + 86;
     const lookY = wide ? 168 : trayY + 132;
@@ -5155,7 +5365,15 @@ export default function App() {
         <svg
           viewBox={"0 0 " + W + " " + H}
           role="application"
-          aria-label="Dress up the doll. Pick a role, then shirts, pants, dresses, purses, hair, hats, glasses and shoes."
+          aria-label="Dress up the doll. Pick a role, then shirts, pants, dresses, purses, hair, hats, glasses and shoes. Tap the crown to decorate it."
+          data-screen="dress"
+          data-head={look.head}
+          data-crown-color={look.crownColor}
+          data-crown-pattern={look.crownPattern}
+          data-jewel-style={look.jewelStyle}
+          data-jewel-color={look.jewelColor}
+          data-daisy-crown={look.daisyCrown}
+          data-crown-menu={crownMenu ? "yes" : "no"}
           style={svgStyle}
         >
           <defs>
@@ -5177,9 +5395,11 @@ export default function App() {
             data-pants={look.pants}
             data-dress={look.dress}
             data-purse={look.purse}
+            data-head={look.head}
             transform={"translate(" + (wide ? 200 : 168) + " " + (wide ? 108 : 124) + ") scale(" + ((wide ? 1.55 : 1.32) * pop) + ")"}
             onPointerDown={() => {
               startSound();
+              if (crownMenu) setCrownMenu(false);
               twirlAt.current = time.current;
               for (let i = 0; i < 4; i++) note(670 + i * 25, i * 0.1, 0.09, 0.14, 900);
             }}
@@ -5201,9 +5421,107 @@ export default function App() {
                 </g>
               )}
             </g>
+            {(look.head === 1 || look.head === 4) && (
+              <g
+                data-crown-hit="1"
+                transform="translate(0 -37)"
+                onPointerDown={(e: PointerEvent<SVGGElement>) => {
+                  e.stopPropagation();
+                  startSound();
+                  setCrownMenu(!crownMenu);
+                  note(740, 0, 0.12, 0.16, 980);
+                }}
+                style={{ cursor: "pointer" }}
+              >
+                <circle r={28} fill="transparent" />
+                {!crownMenu && <circle r={24} fill="none" stroke="#FFF3B8" strokeWidth={2.4} opacity={0.45 + 0.35 * Math.sin(t * 4)} />}
+              </g>
+            )}
           </g>
 
           <rect x={trayX} y={trayY} width={W - trayX} height={H - trayY} fill="#FFD9A8" />
+          {crownMenu && (look.head === 1 || look.head === 4) ? (
+            <g data-crown-menu="1">
+              {CROWN_COLORS.map((c, i) => (
+                <g
+                  key={"cc" + i}
+                  data-crown-color={i}
+                  role="button"
+                  aria-label={"crown color " + (i + 1)}
+                  transform={"translate(" + (trayX + (wide ? 70 + i * 86 : 52 + i * 78)) + " " + (wide ? 58 : trayY + 30) + ")"}
+                  onPointerDown={() => decorateCrown({ crownColor: i })}
+                  style={{ cursor: "pointer" }}
+                >
+                  <circle r={wide ? 28 : 25} fill={c} stroke={look.crownColor === i && look.head === 1 ? "#FF5C8D" : INK} strokeWidth={look.crownColor === i && look.head === 1 ? 4 : 2.5} />
+                </g>
+              ))}
+              {[0, 1, 2, 3].map((i) => (
+                <g
+                  key={"cp" + i}
+                  data-crown-pattern={i}
+                  role="button"
+                  aria-label={"crown pattern " + (i + 1)}
+                  transform={"translate(" + (trayX + (wide ? 70 + i * 86 : 52 + i * 78)) + " " + (wide ? 128 : trayY + 86) + ")"}
+                  onPointerDown={() => decorateCrown({ crownPattern: i })}
+                  style={{ cursor: "pointer" }}
+                >
+                  <circle r={wide ? 28 : 25} fill={look.crownPattern === i && look.head === 1 ? "#FFE0EC" : "#FFFFFF"} stroke={look.crownPattern === i && look.head === 1 ? "#FF5C8D" : "#EBD3B4"} strokeWidth={look.crownPattern === i && look.head === 1 ? 4 : 2} />
+                  <g transform="translate(0 4) scale(0.72)">
+                    <Headwear kind={1} look={{ ...look, crownPattern: i, head: 1 }} />
+                  </g>
+                </g>
+              ))}
+              {[0, 1, 2, 3].map((i) => (
+                <g
+                  key={"js" + i}
+                  data-jewel-style={i}
+                  role="button"
+                  aria-label={"jewel style " + (i + 1)}
+                  transform={"translate(" + (trayX + (wide ? 70 + i * 86 : 52 + i * 78)) + " " + (wide ? 198 : trayY + 142) + ")"}
+                  onPointerDown={() => decorateCrown({ jewelStyle: i })}
+                  style={{ cursor: "pointer" }}
+                >
+                  <circle r={wide ? 28 : 25} fill={look.jewelStyle === i && look.head === 1 ? "#FFE0EC" : "#FFFFFF"} stroke={look.jewelStyle === i && look.head === 1 ? "#FF5C8D" : "#EBD3B4"} strokeWidth={look.jewelStyle === i && look.head === 1 ? 4 : 2} />
+                  <g transform="scale(1.7)">
+                    <Jewel style={i} color={JEWEL_COLORS[look.jewelColor] || JEWEL_COLORS[0]} r={7} />
+                  </g>
+                </g>
+              ))}
+              {JEWEL_COLORS.map((c, i) => (
+                <g
+                  key={"jc" + i}
+                  data-jewel-color={i}
+                  role="button"
+                  aria-label={"jewel color " + (i + 1)}
+                  transform={"translate(" + (trayX + (wide ? 52 + i * 70 : 40 + i * 64)) + " " + (wide ? 272 : trayY + 198) + ")"}
+                  onPointerDown={() => decorateCrown({ jewelColor: i })}
+                  style={{ cursor: "pointer" }}
+                >
+                  <circle r={wide ? 26 : 25} fill={c} stroke={look.jewelColor === i && look.head === 1 ? "#FF5C8D" : INK} strokeWidth={look.jewelColor === i && look.head === 1 ? 4 : 2.5} />
+                </g>
+              ))}
+              <g
+                data-daisy-start="1"
+                role="button"
+                aria-label="Make a daisy chain flower crown"
+                transform={"translate(" + (trayX + (wide ? 340 : 328)) + " " + (wide ? 272 : trayY + 198) + ")"}
+                onPointerDown={() => {
+                  startSound();
+                  setDaisyPicked([false, false, false, false, false, false]);
+                  setDaisyWeave(true);
+                  setCrownMenu(false);
+                  note(660, 0, 0.14, 0.16, 920);
+                }}
+                style={{ cursor: "pointer" }}
+              >
+                <circle r={28} fill="#FFFFFF" stroke="#5FB35A" strokeWidth={4} />
+                <g transform="translate(0 -2) scale(1.35)">
+                  <DaisyBloom />
+                </g>
+              </g>
+            </g>
+          ) : (
+            <>
           {ROLE_NAMES.map((name, i) => {
             const rp = rolePos(i);
             const on = look.role === i;
@@ -5275,6 +5593,8 @@ export default function App() {
               <g clipPath="url(#dressChoiceClip)">{partArt(part, k)}</g>
             </g>
           ))}
+            </>
+          )}
 
           <g
             data-go="tea"
