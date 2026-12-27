@@ -3,7 +3,7 @@
 A gentle, picture-only game for young children. It opens on twelve big picture buttons:
 
 - **Tea party**: drag a teapot or a treat to a friend at the table. Serve everyone and the party starts.
-- **Dress-up**: five roles (princess, doctor, fairy, chef, astronaut) with mix-and-match shirts, pants and dresses, plus purses, hair, hats, glasses, shoes and skin tones. The chosen look comes along to the tea party, garden and pond.
+- **Dress-up**: five roles (princess, doctor, fairy, chef, astronaut) with mix-and-match shirts, pants and dresses, plus purses, hair, hats, glasses, shoes and skin tones. After the crown is on, tap it to pick colors, patterns, and jewels. A daisy-chain picture weaves flowers into a flower crown. The chosen look comes along to the tea party, garden and pond.
 - **Garden**: dig, plant, water and pick tea, corn, tomatoes, and flowers for a bouquet. Friends can help plant.
 - **Kitchen**: wash garden vegetables, cook veggie stew, and bring it to the tea party.
 - **Pets**: fill the food and water bowls. Fish from the pond can go in the kitty bowl.
